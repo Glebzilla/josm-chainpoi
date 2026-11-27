@@ -35,6 +35,15 @@ public final class Store {
         this.tags = new LinkedHashMap<>(tags);
     }
 
+    /**
+     * Есть ли у сети координаты. У источников «только адреса» их нет:
+     * тогда точку нельзя создать автоматически, только показать подсказку.
+     */
+    public boolean hasCoordinates() {
+        return !Double.isNaN(lat) && !Double.isNaN(lon)
+                && (lat != 0 || lon != 0);
+    }
+
     public String displayName() {
         String n = tags.get("name");
         return n == null ? chainName : n;

@@ -42,6 +42,11 @@ public final class AddressTags {
             "(?iu)^(ул|улица|пр|пр-т|просп|проспект|ш|шоссе|б-р|бульвар|"
             + "наб|набережная|пл|площадь|пер|переулок|проезд|туп|тупик|"
             + "мкр|микрорайон)\\.?\\s+");
+    /** То же, но в любом месте строки: «п. Знаменский ул. Первомайская». */
+    private static final Pattern STREET_ANYWHERE = Pattern.compile(
+            "(?iu)(?:^|\\s)(ул|улица|пр|пр-т|просп|проспект|ш|шоссе|б-р|бульвар|"
+            + "наб|набережная|пл|площадь|пер|переулок|проезд|туп|тупик|"
+            + "мкр|микрорайон)\\.?\\s+");
 
     public final String street;
     public final String housenumber;
@@ -52,11 +57,13 @@ public final class AddressTags {
     }
 
     public static AddressTags derive(Store store, DataSet ds) {
-        AddressTags fromBuilding = fromBuilding(store.lat, store.lon, ds);
-        if (fromBuilding != null) {
-            return fromBuilding;
+        if (store != null && store.hasCoordinates()) {
+            AddressTags fromBuilding = fromBuilding(store.lat, store.lon, ds);
+            if (fromBuilding != null) {
+                return fromBuilding;
+            }
         }
-        return parse(store.address);
+        return parse(store == null ? null : store.address);
     }
 
     /** Адрес здания, внутри которого лежит точка. */
@@ -220,6 +227,15 @@ public final class AddressTags {
             return null;
         }
         s = STREET_PREFIX.matcher(s).replaceFirst("");
+        // «п. Знаменский ул. Первомайская»: берём часть после последнего типа улицы.
+        Matcher m = STREET_ANYWHERE.matcher(s);
+        int cut = -1;
+        while (m.find()) {
+            cut = m.end();
+        }
+        if (cut > 0) {
+            s = s.substring(cut);
+        }
         return s.isEmpty() ? null : s;
     }
 

@@ -22,6 +22,7 @@ public final class Profiles {
     private static final String KOSMETIK = "М.Косметик";
     private static final String KB = "К&Б";
     private static final String RIGLA = "Ригла";
+    private static final String APRIL = "Апрель";
     private static final String YARCHE = "Ярче!";
     private static final String MARIA_RA = "Мария-Ра";
     private static final String LUKOIL = "Лукойл";
@@ -41,6 +42,8 @@ public final class Profiles {
             "shop", "name", "name:ru", "brand", "brand:wikidata", "opening_hours");
     private static final List<String> RIGLA_KEYS = List.of(
             "amenity", "name", "name:ru", "brand", "brand:wikidata");
+    private static final List<String> PHARMACY_KEYS = List.of(
+            "amenity", "name", "name:ru", "brand", "brand:wikidata", "opening_hours");
     private static final List<String> FUEL_KEYS = List.of(
             "amenity", "name", "brand", "brand:wikidata", "ref",
             "fuel:diesel", "fuel:octane_92", "fuel:octane_95",
@@ -89,6 +92,17 @@ public final class Profiles {
                     Profiles::isRigla,
                     store -> new LinkedHashMap<>(store.tags), null)
                     .inGroup("Аптеки"),
+            // «Апрель» отдаёт только адреса: сайт закрыт антиботом, данные
+            // забираются букмарклетом. Координат нет — объект ищется по адресу.
+            new Profile("april", APRIL, PHARMACY_KEYS,
+                    Profiles::isApril,
+                    store -> new LinkedHashMap<>(store.tags), null)
+                    .inGroup("Аптеки")
+                    .byAddress()
+                    .withNote("Источник — адреса аптек, без координат. Плагин ищет объект "
+                            + "по адресу, а если его нет, показывает «предположительно здесь»; "
+                            + "точку нужно поставить вручную.")
+                    .fileOnly(),
             new Profile("lukoil", LUKOIL, FUEL_KEYS,
                     p -> fuelNamed(p, "лукойл"),
                     store -> new LinkedHashMap<>(store.tags), null)
@@ -250,6 +264,7 @@ public final class Profiles {
             case "magnit-kosmetik":
                 return 2;
             case "rigla":
+            case "april":
                 return 3;
             case "lukoil":
             case "gazpromneft":
@@ -283,6 +298,20 @@ public final class Profiles {
     /** Ригла: аптека с «Ригла» в названии или бренде. */
     static boolean isRigla(OsmPrimitive p) {
         return contains(p.get("brand"), "ригла") || contains(p.get("name"), "ригла");
+    }
+
+    /** «Апрель»: аптека, у которой «Апрель» — отдельное слово в названии или бренде. */
+    static boolean isApril(OsmPrimitive p) {
+        return "pharmacy".equals(p.get("amenity"))
+                && (hasWord(p.get("brand"), "апрель") || hasWord(p.get("name"), "апрель"));
+    }
+
+    private static boolean hasWord(String value, String word) {
+        if (value == null) {
+            return false;
+        }
+        String t = " " + basic(value).replaceAll("[^\\p{L}\\p{N}]+", " ").trim() + " ";
+        return t.contains(" " + word + " ");
     }
 
     /** М.Косметик: в названии или бренде есть «косметик», но это не «М.Кос». */

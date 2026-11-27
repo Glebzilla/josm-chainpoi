@@ -495,7 +495,7 @@ public class ReviewPanel extends ToggleDialog {
         }
         List<Store> visible = new ArrayList<>();
         for (Store s : stores) {
-            if (enabledChains.contains(s.chainId)) {
+            if (enabledChains.contains(s.chainId) && s.hasCoordinates()) {
                 visible.add(s);
             }
         }
@@ -568,7 +568,8 @@ public class ReviewPanel extends ToggleDialog {
                 view.getMaxLat() + margin, view.getMaxLon() + margin);
         List<Store> out = new ArrayList<>();
         for (Store s : all) {
-            if (wide.contains(new LatLon(s.lat, s.lon))) {
+            // У сети только адреса — отфильтровать по координатам нельзя.
+            if (!s.hasCoordinates() || wide.contains(new LatLon(s.lat, s.lon))) {
                 out.add(s);
             }
         }
@@ -1014,12 +1015,16 @@ public class ReviewPanel extends ToggleDialog {
         int other = 0;
         int created = 0;
         int noData = 0;
+        int unplaced = 0;
         for (ReviewTableModel.Row r : model.getRows()) {
             if (r.match == null) {
                 continue;
             }
             if (ReviewTableModel.isCreated(r)) {
                 created++;
+            }
+            if (r.match.status == Match.Status.MISSING && !r.match.creatable) {
+                unplaced++;
             }
             switch (r.match.status) {
                 case MISSING:
@@ -1053,8 +1058,10 @@ public class ReviewPanel extends ToggleDialog {
                 + ": нет в OSM " + missing + ", расхождения " + diff
                 + ", ошибки " + bad + ", ок " + ok + ", нет в сети " + orphan
                 + ", другое " + other + ", создано " + created
+                + ", без координат " + unplaced
                 + ", не проверено " + noData;
         status.setText("Всего " + model.getRows().size() + " · нет " + missing
+                + (unplaced > 0 ? " (без коорд. " + unplaced + ")" : "")
                 + " · расх. " + diff + " · ок " + ok);
         status.setToolTipText(full);
     }
@@ -1097,7 +1104,10 @@ public class ReviewPanel extends ToggleDialog {
         }
         Applier.Result result = Applier.buildRow(ds, row);
         if (result.isEmpty()) {
-            hint.setText("Нечего применять.");
+            hint.setText(row.match != null && !row.match.creatable
+                    ? "У сети нет координат: поставьте точку вручную и проверьте адрес."
+                    : "Нечего применять.");
+            hint.setForeground(BLUE);
             return;
         }
         noteSources(ds, List.of(row));
@@ -1440,7 +1450,8 @@ public class ReviewPanel extends ToggleDialog {
                 && (m.status == Match.Status.MISSING || m.status == Match.Status.ORPHAN
                     || hasAccepted(row));
         boolean canSkip = m != null && m.status != Match.Status.OK;
-        boolean canLocate = p != null || row.store != null;
+        boolean canLocate = p != null || (row.store != null
+                && (row.store.hasCoordinates() || (m != null && m.guess != null)));
 
         List<PieMenu.Item> items = new ArrayList<>();
         items.add(new PieMenu.Item("Принять", "Принять", PieMenu.Kind.ACCEPT,
@@ -1547,10 +1558,15 @@ public class ReviewPanel extends ToggleDialog {
             center = bb.getCenter();
             double objectSize = Math.max(bb.getHeight(), bb.getWidth());
             span = Math.max(POINT_SPAN_DEG, objectSize * 3);
-        } else if (row.store != null) {
+        } else if (row.store != null && row.store.hasCoordinates()) {
             center = new LatLon(row.store.lat, row.store.lon);
             span = POINT_SPAN_DEG;
+        } else if (row.match.guess != null) {
+            // У сети нет координат: показываем место, найденное по адресу.
+            center = row.match.guess.point;
+            span = POINT_SPAN_DEG;
         } else {
+            hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
             return;
         }
         if (center == null) {
@@ -1559,9 +1575,38 @@ public class ReviewPanel extends ToggleDialog {
         MainApplication.getMap().mapView.zoomTo(new Bounds(center, span, span));
         if (p != null) {
             flash(p);
-        } else if (row.store != null) {
+        } else if (row.store != null && row.store.hasCoordinates()) {
             showStoreMarker(row.store);
+        } else if (row.match.guess != null) {
+            showGuessMarker(row.store, row.match.guess);
         }
+    }
+
+    /** Оранжевый значок «предположительно здесь» — место по адресу, не по координатам. */
+    private void showGuessMarker(Store store, AddressGeocoder.Guess guess) {
+        MapView mv = MainApplication.getMap() == null ? null : MainApplication.getMap().mapView;
+        if (mv == null || guess == null) {
+            return;
+        }
+        if (storeMarker != null) {
+            storeMarker.cancel();
+            storeMarker = null;
+        }
+        javax.swing.ImageIcon icon = store == null
+                ? null : chainIcon(iconFor(store.chainId), 22);
+        StoreMarker marker = new StoreMarker(mv, guess.point, icon,
+                new java.awt.Color(0xE6, 0x7E, 0x00));
+        marker.setOnFinish(() -> {
+            if (storeMarker == marker) {
+                storeMarker = null;
+            }
+        });
+        storeMarker = marker;
+        mv.addTemporaryLayer(marker);
+        marker.start();
+        hint.setText("Предположительно здесь: " + guess.label()
+                + ". Точку нужно поставить вручную.");
+        hint.setForeground(BLUE);
     }
 
     /** Меню ссылок из карточки: сайты сети, Яндекс.Карты, 2ГИС. */
@@ -1572,7 +1617,10 @@ public class ReviewPanel extends ToggleDialog {
         if (row.match != null && row.match.primitive != null) {
             c = row.match.primitive.getBBox().getCenter();
         }
-        if (c == null && store != null) {
+        if (c == null && row.match != null && row.match.guess != null) {
+            c = row.match.guess.point;
+        }
+        if (c == null && store != null && store.hasCoordinates()) {
             c = new LatLon(store.lat, store.lon);
         }
 
@@ -1605,7 +1653,7 @@ public class ReviewPanel extends ToggleDialog {
     /** Значок сети с ореолом в точке, где магазина в OSM ещё нет. */
     private void showStoreMarker(Store store) {
         MapView mv = MainApplication.getMap() == null ? null : MainApplication.getMap().mapView;
-        if (mv == null) {
+        if (mv == null || store == null || !store.hasCoordinates()) {
             return;
         }
         if (storeMarker != null) {
@@ -1686,7 +1734,10 @@ public class ReviewPanel extends ToggleDialog {
         if (row.match.primitive != null) {
             c = row.match.primitive.getBBox().getCenter();
         }
-        if (c == null && row.store != null) {
+        if (c == null && row.match.guess != null) {
+            c = row.match.guess.point;
+        }
+        if (c == null && row.store != null && row.store.hasCoordinates()) {
             c = new LatLon(row.store.lat, row.store.lon);
         }
         if (c == null) {

@@ -36,18 +36,39 @@ public final class Match {
     public final List<FieldDiff> diffs;
     /** Пояснения: почему объект считается проблемным. */
     public final List<String> warnings;
+    /** Можно ли создать объект по данным сети (у сети есть координаты). */
+    public final boolean creatable;
+    /** Предполагаемое место по адресу; {@code null}, если адрес не найден. */
+    public final AddressGeocoder.Guess guess;
 
     private Match(Status status, OsmPrimitive primitive, double distance,
                   List<FieldDiff> diffs, List<String> warnings) {
+        this(status, primitive, distance, diffs, warnings, true, null);
+    }
+
+    private Match(Status status, OsmPrimitive primitive, double distance,
+                  List<FieldDiff> diffs, List<String> warnings,
+                  boolean creatable, AddressGeocoder.Guess guess) {
         this.status = status;
         this.primitive = primitive;
         this.distance = distance;
         this.diffs = Collections.unmodifiableList(new ArrayList<>(diffs));
         this.warnings = Collections.unmodifiableList(new ArrayList<>(warnings));
+        this.creatable = creatable;
+        this.guess = guess;
     }
 
     public static Match missing() {
         return new Match(Status.MISSING, null, -1, Collections.emptyList(), Collections.emptyList());
+    }
+
+    /**
+     * Магазин есть в данных сети, но координат у сети нет: создать точку
+     * автоматически нельзя. Место по адресу — только подсказка.
+     */
+    public static Match unlocated(List<String> warnings, AddressGeocoder.Guess guess) {
+        return new Match(Status.MISSING, null, -1, Collections.emptyList(), warnings,
+                false, guess);
     }
 
     public static Match noData() {
@@ -95,7 +116,7 @@ public final class Match {
 
     /** Есть ли что применять по этому объекту. */
     public boolean canApply() {
-        return status == Status.MISSING
+        return (status == Status.MISSING && creatable)
                 || status == Status.ORPHAN
                 || status == Status.DIFF
                 || status == Status.BAD

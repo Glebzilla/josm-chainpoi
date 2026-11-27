@@ -8,8 +8,9 @@ differ, and (per checkbox) creates objects in the current layer.
 Supported chains: **Magnit** (`MM`, `MC`, `GM`, `MM_MINI`),
 **M.Kosmetik** (`DG`), **Pyaterochka** (source: the chain's job vacancy database),
 **Krasnoe&Beloe** (the chain's address catalogue), **Wildberries**
-(a ~75 MB pickup-point file downloaded after confirmation), **Rigla**
-(official GraphQL pharmacy list), **Yarche!**, **Maria-Ra**, and fuel
+(a ~75 MB pickup-point file downloaded after confirmation),
+**Rigla** (official GraphQL pharmacy list), **Aprel** (addresses without
+coordinates, imported from a file), **Yarche!**, **Maria-Ra**, and fuel
 stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
 **Neftmagistral**.
 
@@ -37,6 +38,11 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    cached. Parcel lockers are skipped for now: in OSM they are
    `amenity=parcel_locker`, not pickup points.
    **Rigla** is fetched with one GraphQL request (~1k pharmacies).
+   **Aprel** is behind a CAPTCHA, so its data comes from a bookmarklet
+   ([bookmarklets/README.md](bookmarklets/README.md)) and is imported from
+   a file. It has addresses and hours but no coordinates: the plugin matches by
+   address and, when nothing is found, shows “presumably here” instead of
+   creating a point — a human places it.
    **Yarche!** is fetched from 31 regional pages with addresses and coordinates:
    all on the first run, then only nearby regions. **Maria-Ra** comes from one
    “Store map” page containing JSON points and hours. **Lukoil**,
@@ -53,7 +59,9 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    button — see [bookmarklets/README.md](bookmarklets/README.md).
    The plugin-icon button in the top row shows chain badges on the map.
 4. The table lists the results. Statuses:
-   - `not in OSM` — no object, a point can be created;
+   - `not in OSM` — no object; a point can be created when the chain has
+     coordinates. Address-only chains cannot create points: the details show
+     “presumably here” or “address not found in OSM”;
    - `differences: N` — the object exists, but tag values differ;
    - `mapping error` — the store is placed on a building outline or on an entrance;
    - `ok` — everything matches;

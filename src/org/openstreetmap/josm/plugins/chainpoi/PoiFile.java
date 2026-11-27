@@ -80,9 +80,6 @@ public final class PoiFile {
     private static Store toStore(JsonObject o, Profile profile) {
         Double lat = number(o, "lat", "latitude");
         Double lon = number(o, "lon", "lng", "longitude");
-        if (lat == null || lon == null) {
-            return null;
-        }
         Map<String, String> tags = new LinkedHashMap<>();
         JsonObject t = o.getJsonObject("tags");
         if (t != null) {
@@ -93,13 +90,17 @@ public final class PoiFile {
                 }
             }
         }
-        if (tags.isEmpty()) {
-            return null;
-        }
         String code = o.getString("code", "");
         String address = o.getString("address", "");
         String format = o.getString("format", "");
-        return new Store(profile.id, profile.name, code, address, lat, lon, format, tags);
+        // Сети «только с адресами» могут не отдавать координаты: такая точка
+        // допустима, но плагин не будет создавать по ней объект.
+        if (tags.isEmpty() && address.isEmpty()) {
+            return null;
+        }
+        double la = lat == null ? Double.NaN : lat;
+        double lo = lon == null ? Double.NaN : lon;
+        return new Store(profile.id, profile.name, code, address, la, lo, format, tags);
     }
 
     private static Double number(JsonObject o, String... names) {

@@ -44,7 +44,7 @@ public final class Matcher {
     private static final Set<String> STREET_WORDS = new HashSet<>(List.of(
             "улица", "ул", "проспект", "пр-т", "просп", "переулок", "пер",
             "шоссе", "ш", "бульвар", "б-р", "набережная", "наб", "площадь", "пл",
-            "проезд", "тупик", "туп", "дом", "д"));
+            "проезд", "тупик", "туп", "дом", "д", "им", "имени"));
 
     private Matcher() {
     }
@@ -58,17 +58,24 @@ public final class Matcher {
         double bestDistance = Double.MAX_VALUE;
         boolean byAddress = false;
 
+        boolean hasCoordinates = hasCoordinates(store);
+
         // У сетей с проверенным адресом сначала пробуем адрес: он надёжнее
-        // координат, если сайт ставит точки «на глаз».
-        if (profile.matchByAddress) {
+        // координат, если сайт ставит точки «на глаз». Сети без координат
+        // ищутся только по адресу.
+        if (profile.matchByAddress || !hasCoordinates) {
             OsmPrimitive addressMatch = findAddressMatch(store, ds, profile);
             if (addressMatch != null) {
                 best = addressMatch;
                 LatLon c = center(addressMatch);
-                bestDistance = c != null && hasCoordinates(store)
-                        ? distance(store.lat, store.lon, c.lat(), c.lon()) : 0;
+                bestDistance = c != null && hasCoordinates
+                        ? distance(store.lat, store.lon, c.lat(), c.lon()) : -1;
                 byAddress = true;
             }
+        }
+
+        if (!byAddress && !hasCoordinates) {
+            return unlocated(store, ds);
         }
 
         if (!byAddress) {
@@ -159,6 +166,26 @@ public final class Matcher {
         return Match.of(status, best, bestDistance, diffs, warnings);
     }
 
+    /**
+     * Магазин без координат: объекта сети в OSM нет. Создавать точку нельзя,
+     * но можно подсказать место по адресу — «предположительно здесь».
+     */
+    private static Match unlocated(Store store, DataSet ds) {
+        List<String> warnings = new ArrayList<>();
+        warnings.add("У сети нет координат: точку нужно поставить вручную, "
+                + "плагин не создаёт её автоматически.");
+        AddressTags target = AddressTags.parseLoose(store.address);
+        AddressGeocoder.Guess guess = target == null ? null : AddressGeocoder.locate(target, ds);
+        if (guess != null) {
+            warnings.add("Предположительно здесь: " + guess.label() + ".");
+        } else if (target != null) {
+            warnings.add("Адрес в OSM не найден — проверьте улицу и дом.");
+        } else {
+            warnings.add("Не удалось разобрать адрес сети.");
+        }
+        return Match.unlocated(warnings, guess);
+    }
+
     /** Теги для новой точки: только данные сети. Адрес не дублируем. */
     public static Map<String, String> tagsForCreate(Store store) {
         return Profiles.get(store.chainId).createTags(store);
@@ -188,11 +215,16 @@ public final class Matcher {
             loaded.add(s.chainId);
         }
         for (OsmPrimitive p : chainPrimitives(ds)) {
-            if (!p.hasKey("shop") || (area != null && !inArea(p, area))) {
+            if ((!p.hasKey("shop") && !p.hasKey("amenity"))
+                    || (area != null && !inArea(p, area))) {
                 continue;
             }
             Profile profile = Profiles.find(p);
             if (profile == null || !profile.completeSource || !loaded.contains(profile.id)) {
+                continue;
+            }
+            if (!hasCoordinates(stores, profile.id)) {
+                // У сети только адреса: расстояние не измерить, «закрылся» не предлагаем.
                 continue;
             }
             double d = nearestStore(stores, p, profile.id);
@@ -377,12 +409,28 @@ public final class Matcher {
             if (chain != null && !chain.equals(s.chainId)) {
                 continue;
             }
+            if (!hasCoordinates(s)) {
+                continue;
+            }
             double d = distance(s.lat, s.lon, c.lat(), c.lon());
             if (d < best) {
                 best = d;
             }
         }
         return best;
+    }
+
+    /** Есть ли у сети хотя бы одна точка с координатами. */
+    private static boolean hasCoordinates(Collection<Store> stores, String chain) {
+        for (Store s : stores) {
+            if (chain != null && !chain.equals(s.chainId)) {
+                continue;
+            }
+            if (hasCoordinates(s)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static List<FieldDiff> compare(Store store, OsmPrimitive p, DataSet ds,
@@ -522,13 +570,13 @@ public final class Matcher {
         return t;
     }
 
-    private static String normHouse(String s) {
+    static String normHouse(String s) {
         String t = basic(s).replaceAll("\\s+", "");
         t = t.replaceAll("^(дом|д)\\.?", "");
         return t;
     }
 
-    private static boolean sameStreet(String a, String b) {
+    static boolean sameStreet(String a, String b) {
         return streetTokens(a).equals(streetTokens(b));
     }
 

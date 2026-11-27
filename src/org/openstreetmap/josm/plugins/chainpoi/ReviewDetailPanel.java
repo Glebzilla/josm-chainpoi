@@ -247,6 +247,18 @@ public class ReviewDetailPanel extends JPanel {
                 sb.append(", shop=").append(shop);
             }
         }
+        if (row.store != null && !row.store.hasCoordinates()) {
+            sb.append('\n').append("у сети нет координат");
+            if (m.guess != null) {
+                sb.append('\n').append("предположительно здесь: ").append(m.guess.label());
+                String ref2 = ReviewTableModel.ref(m.guess.anchor);
+                if (!ref2.isEmpty()) {
+                    sb.append(" (").append(ref2).append(')');
+                }
+            } else {
+                sb.append('\n').append("адрес в OSM не найден — поставьте точку вручную");
+            }
+        }
         if (row.store != null && ds != null) {
             AddressTags hint = Matcher.addressHint(row.store, ds);
             if (hint != null && hint.street != null) {
@@ -300,8 +312,10 @@ public class ReviewDetailPanel extends JPanel {
         accept.setEnabled(m.canApply() && hasAccepted());
         close.setVisible(m.status == Match.Status.ORPHAN);
         skip.setEnabled(m.status != Match.Status.OK);
-        show.setEnabled(m.primitive != null);
-        panorama.setEnabled(m.primitive != null || row.store != null);
+        boolean located = m.primitive != null || m.guess != null
+                || (row.store != null && row.store.hasCoordinates());
+        show.setEnabled(located);
+        panorama.setEnabled(located);
         revalidate();
         repaint();
     }

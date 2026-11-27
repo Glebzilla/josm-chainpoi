@@ -79,6 +79,11 @@ public final class Applier {
         Match m = row.match;
         switch (m.status) {
             case MISSING: {
+                if (row.store == null || !row.store.hasCoordinates() || !m.creatable) {
+                    // Сеть отдала только адрес: точку ставит человек, а не плагин.
+                    r.skipped++;
+                    break;
+                }
                 Node node = newNode(ds, row.store);
                 r.commands.add(new AddCommand(ds, node));
                 r.touched.add(node);
@@ -146,13 +151,20 @@ public final class Applier {
         if (p == null || p.isDeleted() || p.isIncomplete()) {
             return null;
         }
-        String shop = p.get("shop");
-        if (shop == null) {
-            shop = "supermarket";
-        }
         Map<String, String> change = new LinkedHashMap<>();
-        change.put("shop", null);
-        change.put("disused:shop", shop);
+        String shop = p.get("shop");
+        if (shop != null) {
+            change.put("shop", null);
+            change.put("disused:shop", shop);
+        }
+        String amenity = p.get("amenity");
+        if (amenity != null) {
+            change.put("amenity", null);
+            change.put("disused:amenity", amenity);
+        }
+        if (change.isEmpty()) {
+            return null;
+        }
         change.put("check_date", LocalDate.now().toString());
         return new ChangePropertyCommand(ds, Collections.singleton(p), change);
     }
