@@ -145,7 +145,7 @@ public class ReviewDetailPanel extends JPanel {
         accept.setToolTipText("Применить отмеченные изменения к этому объекту");
         place.setToolTipText("Создать точку в месте, найденном по адресу (проверьте по панорамам)");
         skip.setToolTipText("Не менять этот объект");
-        show.setToolTipText("Показать объект на карте без смены масштаба");
+        show.setToolTipText("Подсветить объект на карте, не сдвигая её");
         close.setToolTipText("Отметить магазин закрытым: shop → disused:shop");
 
         panorama.setToolTipText("Открыть панорамы у этого магазина");

@@ -32,20 +32,31 @@ final class StoreMarker implements MapViewPaintable {
     private final LatLon to;
     private final ImageIcon icon;
     private final Color color;
+    /** Второй цвет вспышки: кольцо и пунктир. */
+    private final Color second;
     private final long start = System.currentTimeMillis();
     private final Timer timer;
     private Runnable onFinish;
 
     StoreMarker(MapView mv, LatLon pos, ImageIcon icon, Color color) {
-        this(mv, pos, null, icon, color);
+        this(mv, pos, null, icon, color, Color.WHITE);
     }
 
     StoreMarker(MapView mv, LatLon pos, LatLon to, ImageIcon icon, Color color) {
+        this(mv, pos, to, icon, color, Color.WHITE);
+    }
+
+    StoreMarker(MapView mv, LatLon pos, ImageIcon icon, Color color, Color second) {
+        this(mv, pos, null, icon, color, second);
+    }
+
+    StoreMarker(MapView mv, LatLon pos, LatLon to, ImageIcon icon, Color color, Color second) {
         this.mv = mv;
         this.pos = pos;
         this.to = to;
         this.icon = icon;
         this.color = color;
+        this.second = second == null ? Color.WHITE : second;
         this.timer = new Timer(70, e -> {
             if (System.currentTimeMillis() - start >= DURATION_MS) {
                 finish();
@@ -104,7 +115,7 @@ final class StoreMarker implements MapViewPaintable {
             g.drawLine(p.x, p.y, q.x, q.y);
             g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
                     10f, new float[] {8f, 6f}, 0f));
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+            g.setColor(new Color(second.getRed(), second.getGreen(), second.getBlue(),
                     Math.min(255, alpha + 80)));
             g.drawLine(p.x, p.y, q.x, q.y);
         }
@@ -114,9 +125,16 @@ final class StoreMarker implements MapViewPaintable {
         g.fill(new Ellipse2D.Double(at.x - radius, at.y - radius, radius * 2.0, radius * 2.0));
 
         int ring = (int) Math.round(radius + 4 + 3 * pulse);
-        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.min(255, alpha + 40)));
-        g.setStroke(new BasicStroke(2f));
+        g.setColor(new Color(second.getRed(), second.getGreen(), second.getBlue(),
+                Math.min(255, alpha + 40)));
+        g.setStroke(new BasicStroke(2.5f));
         g.draw(new Ellipse2D.Double(at.x - ring, at.y - ring, ring * 2.0, ring * 2.0));
+
+        int outer = ring + 5;
+        g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                Math.min(255, alpha + 10)));
+        g.setStroke(new BasicStroke(1.5f));
+        g.draw(new Ellipse2D.Double(at.x - outer, at.y - outer, outer * 2.0, outer * 2.0));
 
         if (icon != null) {
             g.drawImage(icon.getImage(), at.x - ICON_PX / 2, at.y - ICON_PX / 2,

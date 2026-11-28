@@ -122,9 +122,7 @@ public class ReviewPanel extends ToggleDialog {
     /** Сети, данные которых уже применялись: попадут в источник changeset. */
     private final Set<String> usedSources = new LinkedHashSet<>();
     /** Временная подсветка объекта после «Показать на карте». */
-    private transient OsmPrimitive flashed;
-    private transient boolean flashedWasOn;
-    private transient javax.swing.Timer flashTimer;
+    private transient FlashMarker flashMarker;
     private transient StoreMarker storeMarker;
     /** Режим сортировки таблицы: status, network, type, none. */
     private String sortMode = loadSortMode();
@@ -1632,52 +1630,30 @@ public class ReviewPanel extends ToggleDialog {
         mv.zoomTo(new Bounds(c, spanLat, spanLon));
     }
 
-    /** Переход к магазину: только центрирование, масштаб не меняем. */
+    /** Показывает магазин на карте вспышкой, не сдвигая и не масштабируя карту. */
     private void showOnMap(ReviewTableModel.Row row) {
         if (MainApplication.getMap() == null || row == null || row.match == null) {
             return;
         }
         OsmPrimitive p = row.match.primitive;
-        LatLon center;
-        if (p != null) {
-            center = p.getBBox().getCenter();
-        } else if (row.store != null && row.store.hasCoordinates()) {
-            center = new LatLon(row.store.lat, row.store.lon);
-        } else if (row.match.guess != null) {
-            // У сети нет координат: показываем место, найденное по адресу.
-            AddressGeocoder.Guess g = row.match.guess;
-            if (g.confidence == AddressGeocoder.Confidence.NEIGHBOURS
-                    && g.from != null && g.to != null) {
-                center = new Bounds(g.from, g.to).getCenter();
-            } else if (g.confidence == AddressGeocoder.Confidence.STREET
-                    && g.anchor != null) {
-                center = g.anchor.getBBox().getCenter();
-            } else {
-                center = g.point;
-            }
-        } else {
-            hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
-            return;
-        }
-        if (center == null) {
-            return;
-        }
-        MapView mv = MainApplication.getMap().mapView;
-        Bounds view = mv.getRealBounds();
-        double spanLat = view == null ? POINT_SPAN_DEG : view.getHeight();
-        double spanLon = view == null ? POINT_SPAN_DEG : view.getWidth();
-        mv.zoomTo(new Bounds(center, spanLat, spanLon));
         if (p != null) {
             flash(p);
-        } else if (row.store != null && row.store.hasCoordinates()) {
-            showStoreMarker(row.store);
-        } else if (row.match.guess != null) {
-            if (row.match.guess.confidence == AddressGeocoder.Confidence.STREET
-                    && row.match.guess.anchor != null) {
-                flash(row.match.guess.anchor);
-            }
-            showGuessMarker(row.store, row.match.guess);
+            return;
         }
+        if (row.store != null && row.store.hasCoordinates()) {
+            showStoreMarker(row.store);
+            return;
+        }
+        AddressGeocoder.Guess guess = row.match.guess;
+        if (guess != null) {
+            if (guess.confidence == AddressGeocoder.Confidence.STREET
+                    && guess.anchor != null) {
+                flash(guess.anchor);
+            }
+            showGuessMarker(row.store, guess);
+            return;
+        }
+        hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
     }
 
     /** Оранжевый значок «предположительно здесь» — место по адресу, не по координатам. */
@@ -1700,14 +1676,15 @@ public class ReviewPanel extends ToggleDialog {
         javax.swing.ImageIcon icon = store == null
                 ? null : chainIcon(iconFor(store.chainId), 22);
         java.awt.Color orange = new java.awt.Color(0xE6, 0x7E, 0x00);
+        java.awt.Color blue = new java.awt.Color(0x1B, 0x5E, 0x9A);
         StoreMarker marker;
         if (guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS
                 && guess.from != null && guess.to != null) {
-            marker = new StoreMarker(mv, guess.from, guess.to, icon, orange);
+            marker = new StoreMarker(mv, guess.from, guess.to, icon, orange, blue);
             hint.setText("Где-то здесь: " + guess.label()
                     + ". Загрузите дома между ними и проверьте снова.");
         } else {
-            marker = new StoreMarker(mv, guess.point, icon, orange);
+            marker = new StoreMarker(mv, guess.point, icon, orange, blue);
             hint.setText("Предположительно здесь: " + guess.label()
                     + ". Точку нужно поставить вручную.");
         }
@@ -1786,29 +1763,29 @@ public class ReviewPanel extends ToggleDialog {
         marker.start();
     }
 
-    /** Кратко подсвечивает объект, не меняя выделение. */
+    /** Двухцветная вспышка поверх объекта: не меняет выделение и не двигает карту. */
     private void flash(OsmPrimitive p) {
-        if (p == null) {
+        MapView mv = MainApplication.getMap() == null ? null : MainApplication.getMap().mapView;
+        if (p == null || mv == null) {
             return;
         }
-        if (flashTimer != null) {
-            flashTimer.stop();
-        }
         clearFlash();
-        flashed = p;
-        flashedWasOn = p.isHighlighted();
-        p.setHighlighted(true);
-        flashTimer = new javax.swing.Timer(2600, e -> clearFlash());
-        flashTimer.setRepeats(false);
-        flashTimer.start();
+        FlashMarker marker = new FlashMarker(mv, p);
+        marker.setOnFinish(() -> {
+            if (flashMarker == marker) {
+                flashMarker = null;
+            }
+        });
+        flashMarker = marker;
+        mv.addTemporaryLayer(marker);
+        marker.start();
     }
 
     private void clearFlash() {
-        if (flashed != null) {
-            flashed.setHighlighted(flashedWasOn);
-            flashed = null;
+        if (flashMarker != null) {
+            flashMarker.cancel();
+            flashMarker = null;
         }
-        flashTimer = null;
     }
 
     private static DataSet editDataSet() {

@@ -48,7 +48,8 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    An address is hidden only when neither the street nor the house is loaded.
    A row with a found place has a **“Place point”** button: after confirmation it
    creates the point there (with address tags) and selects it for manual
-   adjustment. Double-click and **Map** only centre the map without changing zoom.
+   adjustment. Double-click and **Map** only flash the object in two colours;
+   the map does not move.
    **Yarche!** is fetched from 31 regional pages with addresses and coordinates:
    all on the first run, then only nearby regions. **Maria-Ra** comes from one
    “Store map” page containing JSON points and hours. **Lukoil**,
