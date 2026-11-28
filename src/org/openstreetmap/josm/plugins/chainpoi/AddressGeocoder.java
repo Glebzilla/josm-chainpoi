@@ -23,7 +23,9 @@ public final class AddressGeocoder {
         /** Есть объект с этим адресом (дом, здание, адресная точка). */
         EXACT,
         /** Номер дома вычислен по addr:interpolation между соседними домами. */
-        INTERPOLATED
+        INTERPOLATED,
+        /** Точный дом не найден, но есть его строение/корпус («133/1 с2»). */
+        APPROXIMATE
     }
 
     /** Найденное предполагаемое место. */
@@ -48,6 +50,7 @@ public final class AddressGeocoder {
                 case EXACT:
                     return "точный адрес";
                 case INTERPOLATED:
+                case APPROXIMATE:
                     return detail;
                 default:
                     return "";
@@ -72,7 +75,65 @@ public final class AddressGeocoder {
         if (exact != null) {
             return exact;
         }
-        return interpolated(target, ds);
+        Guess interpolated = interpolated(target, ds);
+        if (interpolated != null) {
+            return interpolated;
+        }
+        return approximate(target, ds);
+    }
+
+    /**
+     * Точного дома нет, но есть его строение: «133/1 с2» для «133/1».
+     * Это только подсказка, для сверки такой дом не считается тем же адресом.
+     */
+    private static Guess approximate(AddressTags target, DataSet ds) {
+        String base = Matcher.normHouse(target.housenumber);
+        if (base.isEmpty()) {
+            return null;
+        }
+        OsmPrimitive best = null;
+        String bestHouse = null;
+        for (Node n : ds.getNodes()) {
+            String h = similarHouse(n, target, base);
+            if (h != null && (bestHouse == null || h.length() < bestHouse.length())) {
+                best = n;
+                bestHouse = h;
+            }
+        }
+        for (Way w : ds.getWays()) {
+            String h = similarHouse(w, target, base);
+            if (h != null && (bestHouse == null || h.length() < bestHouse.length())) {
+                best = w;
+                bestHouse = h;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        LatLon c = best instanceof Node
+                ? ((Node) best).getCoor() : center((Way) best);
+        if (c == null) {
+            return null;
+        }
+        return new Guess(c, Confidence.APPROXIMATE, best,
+                "дом " + base + " (" + best.get("addr:housenumber") + ")");
+    }
+
+    private static String similarHouse(OsmPrimitive p, AddressTags target, String base) {
+        if (!usable(p)) {
+            return null;
+        }
+        String street = p.get("addr:street");
+        String house = p.get("addr:housenumber");
+        if (street == null || house == null || !Matcher.sameStreet(street, target.street)) {
+            return null;
+        }
+        String h = Matcher.normHouse(house);
+        if (h.length() <= base.length() || !h.startsWith(base)
+                || Character.isDigit(h.charAt(base.length()))) {
+            return null;
+        }
+        return h;
     }
 
     private static Guess exact(AddressTags target, DataSet ds) {

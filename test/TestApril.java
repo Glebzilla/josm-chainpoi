@@ -31,6 +31,7 @@ public class TestApril {
         pharmacy(store);
         interpolation(store);
         trickyAddresses();
+        nearHouse();
         fromFile();
         if (args.length > 0) {
             realFile(args[0], args.length > 1 ? args[1] : null);
@@ -146,6 +147,20 @@ public class TestApril {
         System.out.println("интерполяция: " + m.status + " guess="
                 + (m.guess == null ? "нет" : m.guess.label())
                 + " point=" + (m.guess == null ? "-" : m.guess.point));
+    }
+
+    private static void nearHouse() {
+        Store s = new Store("april", "Апрель", "",
+                "г. Краснодар, ул. Московская, 133/1", Double.NaN, Double.NaN, "", tags());
+        DataSet ds = new DataSet();
+        Node n = new Node(new LatLon(LAT, LON));
+        n.put("addr:street", "Московская улица");
+        n.put("addr:housenumber", "133/1 с2");
+        n.put("building", "retail");
+        ds.addPrimitive(n);
+        Match m = Matcher.check(s, ds);
+        System.out.println("строение вместо дома: "
+                + (m.guess == null ? "не найден" : m.guess.label()));
     }
 
     private static void trickyAddresses() {

@@ -113,6 +113,8 @@ public class ReviewPanel extends ToggleDialog {
     private final Map<String, List<String>> boxChains = new LinkedHashMap<>();
 
     private List<Store> stores = Collections.emptyList();
+    /** Точки, загруженные из файла: их нельзя терять при «Проверить». */
+    private List<Store> fileStores = Collections.emptyList();
     /** Область последней проверки: строки «в OSM» и «закрылся» только по ней. */
     private transient Bounds checkedBounds;
     /** Сети, данные которых уже применялись: попадут в источник changeset. */
@@ -422,6 +424,9 @@ public class ReviewPanel extends ToggleDialog {
                         Logging.warn("chainpoi: " + provider.name() + ": " + ex.getMessage());
                     }
                 }
+                // Импортированные точки живут отдельно от живых источников:
+                // «Проверить» не должно их выбрасывать.
+                fetched.addAll(fileStores);
                 SwingUtilities.invokeLater(() -> {
                     stores = fetched;
                     checkedBounds = query;
@@ -539,6 +544,7 @@ public class ReviewPanel extends ToggleDialog {
                         "Сетевые магазины", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
+            fileStores = new ArrayList<>(inView);
             stores = inView;
             checkedBounds = MainApplication.getMap() == null ? null
                     : MainApplication.getMap().mapView.getRealBounds();
