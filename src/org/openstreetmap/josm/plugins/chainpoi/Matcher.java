@@ -310,24 +310,28 @@ public final class Matcher {
         if (target == null || target.street == null || target.housenumber == null) {
             return null;
         }
-        List<OsmPrimitive> found = new ArrayList<>();
+        List<OsmPrimitive> exact = new ArrayList<>();
+        List<OsmPrimitive> sameHouse = new ArrayList<>();
         for (Node n : ds.getNodes()) {
-            if (usable(n) && profile.matches(n) && sameAddress(n, target)) {
-                found.add(n);
+            if (usable(n) && profile.matches(n)) {
+                addByAddress(n, target, ds, exact, sameHouse);
             }
         }
         for (Way w : ds.getWays()) {
             if (usable(w) && (w.hasKey("shop") || w.hasKey("amenity"))
-                    && profile.matches(w) && sameAddress(w, target)) {
-                found.add(w);
+                    && profile.matches(w)) {
+                addByAddress(w, target, ds, exact, sameHouse);
             }
         }
         for (Relation r : ds.getRelations()) {
             if (usable(r) && (r.hasKey("shop") || r.hasKey("amenity"))
-                    && profile.matches(r) && sameAddress(r, target)) {
-                found.add(r);
+                    && profile.matches(r)) {
+                addByAddress(r, target, ds, exact, sameHouse);
             }
         }
+        // Точный номер дома важнее: «18» и «18 к3» — один дом, но если есть
+        // объект именно с «18», выбираем его.
+        List<OsmPrimitive> found = exact.isEmpty() ? sameHouse : exact;
         if (found.isEmpty()) {
             return null;
         }
@@ -350,13 +354,21 @@ public final class Matcher {
         return best;
     }
 
-    private static boolean sameAddress(OsmPrimitive p, AddressTags target) {
-        AddressTags address = AddressTags.ofPrimitive(p);
+    private static void addByAddress(OsmPrimitive p, AddressTags target, DataSet ds,
+                                     List<OsmPrimitive> exact, List<OsmPrimitive> sameHouse) {
+        AddressTags address = AddressTags.ofPrimitive(p, ds);
         if (address == null || address.street == null || address.housenumber == null) {
-            return false;
+            return;
         }
-        return sameStreet(address.street, target.street)
-                && normHouse(address.housenumber).equals(normHouse(target.housenumber));
+        if (!sameStreet(address.street, target.street)) {
+            return;
+        }
+        int score = AddressTags.houseMatch(address.housenumber, target.housenumber);
+        if (score == 0) {
+            exact.add(p);
+        } else if (score > 0) {
+            sameHouse.add(p);
+        }
     }
 
     private static boolean hasCoordinates(Store store) {
@@ -468,6 +480,10 @@ public final class Matcher {
                     : ("addr:street".equals(key) ? address.street : address.housenumber);
             String osm = p.get(key);
             if (chain == null || osm == null) {
+                continue;
+            }
+            if ("addr:housenumber".equals(key) && AddressTags.houseMatch(osm, chain) >= 0) {
+                // «18 к3» в OSM точнее, чем «18» у сети: не правим номер дома.
                 continue;
             }
             if (!sameValue(key, osm, chain)) {

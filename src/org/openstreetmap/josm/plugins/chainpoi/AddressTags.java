@@ -172,7 +172,7 @@ public final class AddressTags {
     }
 
     /** Адрес самого объекта OSM или здания, в котором стоит точка. */
-    static AddressTags ofPrimitive(OsmPrimitive p) {
+    static AddressTags ofPrimitive(OsmPrimitive p, DataSet ds) {
         if (p == null) {
             return null;
         }
@@ -181,7 +181,8 @@ public final class AddressTags {
             return own;
         }
         if (p instanceof Node) {
-            for (Way w : ((Node) p).getParentWays()) {
+            Node node = (Node) p;
+            for (Way w : node.getParentWays()) {
                 if (w.isDeleted() || w.isIncomplete()) {
                     continue;
                 }
@@ -190,8 +191,66 @@ public final class AddressTags {
                     return building;
                 }
             }
+            // Аптека может стоять точкой внутри контура, не будучи его вершиной.
+            if (ds != null && node.getCoor() != null) {
+                for (Way w : ds.getWays()) {
+                    if (w.isDeleted() || w.isIncomplete() || !w.isClosed()
+                            || (!w.hasKey("building") && !w.hasKey("building:part"))) {
+                        continue;
+                    }
+                    AddressTags building = ofTags(w);
+                    if (building == null) {
+                        continue;
+                    }
+                    try {
+                        if (Geometry.nodeInsidePolygon(node, w.getNodes())) {
+                            return building;
+                        }
+                    } catch (RuntimeException ignored) {
+                        // некорректная геометрия — просто пропускаем
+                    }
+                }
+            }
         }
         return null;
+    }
+
+    /**
+     * Совпадают ли номера домов.
+     *
+     * @return 0 — точное совпадение, 1 — тот же дом с корпусом/строением
+     *         («18» и «18 к3»), -1 — разные дома
+     */
+    static int houseMatch(String a, String b) {
+        String na = normalizeHouse(a);
+        String nb = normalizeHouse(b);
+        if (na.equals(nb)) {
+            return 0;
+        }
+        String base;
+        String other;
+        if (na.startsWith(nb)) {
+            base = nb;
+            other = na;
+        } else if (nb.startsWith(na)) {
+            base = na;
+            other = nb;
+        } else {
+            return -1;
+        }
+        String suffix = other.substring(base.length());
+        // «18к3», «18с2», «18стр1», «18корп2» — тот же дом, другое строение.
+        // «18а» и «18/3» — уже другой адрес.
+        return suffix.matches("(?iu)(к|корп|корпус|с|стр|строение)\\d*[а-яa-z]?")
+                ? 1 : -1;
+    }
+
+    /** Как {@code addr:housenumber} сравнивается в Matcher: без пробелов и «дом». */
+    private static String normalizeHouse(String s) {
+        String t = s == null ? "" : s.trim().toLowerCase(Locale.ROOT)
+                .replace('ё', 'е')
+                .replaceAll("\\s+", "");
+        return t.replaceAll("^(дом|д)\\.?", "");
     }
 
     private static AddressTags ofTags(OsmPrimitive p) {

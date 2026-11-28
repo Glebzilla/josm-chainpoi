@@ -115,6 +115,8 @@ public class ReviewPanel extends ToggleDialog {
     private List<Store> stores = Collections.emptyList();
     /** Точки, загруженные из файла: их нельзя терять при «Проверить». */
     private List<Store> fileStores = Collections.emptyList();
+    /** Адресные точки, скрытые из таблицы: их зданий нет в загруженном слое. */
+    private int hiddenUnplaced;
     /** Область последней проверки: строки «в OSM» и «закрылся» только по ней. */
     private transient Bounds checkedBounds;
     /** Сети, данные которых уже применялись: попадут в источник changeset. */
@@ -935,13 +937,21 @@ public class ReviewPanel extends ToggleDialog {
         updateBadgeLayer();
         List<ReviewTableModel.Row> rows = new ArrayList<>();
         Set<OsmPrimitive> used = new java.util.HashSet<>();
+        int hidden = 0;
         for (Store s : active) {
             Match m = Matcher.check(s, ds);
+            // Адресная сеть: без координат и без адреса в загруженном слое
+            // строку не показываем — сверять и ставить её негде.
+            if (!s.hasCoordinates() && m != null && !m.creatable && m.guess == null) {
+                hidden++;
+                continue;
+            }
             rows.add(new ReviewTableModel.Row(s, m));
             if (m != null && m.primitive != null) {
                 used.add(m.primitive);
             }
         }
+        hiddenUnplaced = hidden;
         if (checkedBounds != null) {
             for (Match orphan : Matcher.orphans(active, ds, checkedBounds)) {
                 rows.add(new ReviewTableModel.Row(null, orphan));
@@ -1065,9 +1075,11 @@ public class ReviewPanel extends ToggleDialog {
                 + ", ошибки " + bad + ", ок " + ok + ", нет в сети " + orphan
                 + ", другое " + other + ", создано " + created
                 + ", без координат " + unplaced
+                + ", скрыто без адреса в OSM " + hiddenUnplaced
                 + ", не проверено " + noData;
         status.setText("Всего " + model.getRows().size() + " · нет " + missing
                 + (unplaced > 0 ? " (без коорд. " + unplaced + ")" : "")
+                + (hiddenUnplaced > 0 ? " · скрыто " + hiddenUnplaced : "")
                 + " · расх. " + diff + " · ок " + ok);
         status.setToolTipText(full);
     }

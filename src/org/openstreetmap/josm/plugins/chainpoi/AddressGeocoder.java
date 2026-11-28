@@ -128,12 +128,11 @@ public final class AddressGeocoder {
         if (street == null || house == null || !Matcher.sameStreet(street, target.street)) {
             return null;
         }
-        String h = Matcher.normHouse(house);
-        if (h.length() <= base.length() || !h.startsWith(base)
-                || Character.isDigit(h.charAt(base.length()))) {
+        // Только тот же дом со строением/корпусом; «18а» и «18/3» не подходят.
+        if (AddressTags.houseMatch(house, target.housenumber) != 1) {
             return null;
         }
-        return h;
+        return Matcher.normHouse(house);
     }
 
     private static Guess exact(AddressTags target, DataSet ds) {
