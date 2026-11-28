@@ -249,14 +249,19 @@ public class ReviewDetailPanel extends JPanel {
         }
         if (row.store != null && !row.store.hasCoordinates()) {
             sb.append('\n').append("у сети нет координат");
-            if (m.guess != null) {
-                sb.append('\n').append("предположительно здесь: ").append(m.guess.label());
+            if (m.guess == null) {
+                sb.append('\n').append("адрес в OSM не найден — поставьте точку вручную");
+            } else if (m.guess.confidence == AddressGeocoder.Confidence.STREET) {
+                sb.append('\n').append(m.guess.label())
+                        .append(" — нужного дома нет в загруженных данных");
+            } else {
+                String prefix = m.guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS
+                        ? "где-то здесь: " : "предположительно здесь: ";
+                sb.append('\n').append(prefix).append(m.guess.label());
                 String ref2 = ReviewTableModel.ref(m.guess.anchor);
                 if (!ref2.isEmpty()) {
                     sb.append(" (").append(ref2).append(')');
                 }
-            } else {
-                sb.append('\n').append("адрес в OSM не найден — поставьте точку вручную");
             }
         }
         if (row.store != null && ds != null) {

@@ -32,6 +32,8 @@ public class TestApril {
         interpolation(store);
         trickyAddresses();
         nearHouse();
+        betweenHouses();
+        streetOnly();
         fromFile();
         if (args.length > 0) {
             realFile(args[0], args.length > 1 ? args[1] : null);
@@ -161,6 +163,43 @@ public class TestApril {
         Match m = Matcher.check(s, ds);
         System.out.println("строение вместо дома: "
                 + (m.guess == null ? "не найден" : m.guess.label()));
+    }
+
+    private static void betweenHouses() {
+        Store s = new Store("april", "Апрель", "",
+                "г. Краснодар, ул. Ивана Рослого, 18", Double.NaN, Double.NaN, "", tags());
+        DataSet ds = new DataSet();
+        for (int house : new int[] {10, 20}) {
+            Node n = new Node(new LatLon(LAT, LON + (house == 10 ? 0 : 0.001)));
+            n.put("addr:street", "улица Ивана Рослого");
+            n.put("addr:housenumber", String.valueOf(house));
+            n.put("building", "yes");
+            ds.addPrimitive(n);
+        }
+        Match m = Matcher.check(s, ds);
+        System.out.println("между домами: " + m.text() + " | "
+                + (m.guess == null ? "нет" : m.guess.label())
+                + " | отрезок=" + (m.guess != null && m.guess.from != null));
+    }
+
+    private static void streetOnly() {
+        Store s = new Store("april", "Апрель", "",
+                "г. Краснодар, ул. Ивана Рослого, 18", Double.NaN, Double.NaN, "", tags());
+        DataSet ds = new DataSet();
+        Node a = new Node(new LatLon(LAT, LON));
+        Node b = new Node(new LatLon(LAT, LON + 0.002));
+        ds.addPrimitive(a);
+        ds.addPrimitive(b);
+        Way w = new Way();
+        w.addNode(a);
+        w.addNode(b);
+        w.put("highway", "residential");
+        w.put("name", "улица Ивана Рослого");
+        ds.addPrimitive(w);
+        Match m = Matcher.check(s, ds);
+        System.out.println("только улица: " + m.text() + " | "
+                + (m.guess == null ? "нет" : m.guess.label())
+                + " | линия=" + (m.guess != null && m.guess.anchor instanceof Way));
     }
 
     private static void trickyAddresses() {

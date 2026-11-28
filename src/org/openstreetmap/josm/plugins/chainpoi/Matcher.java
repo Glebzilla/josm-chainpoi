@@ -176,10 +176,16 @@ public final class Matcher {
                 + "плагин не создаёт её автоматически.");
         AddressTags target = AddressTags.parseLoose(store.address);
         AddressGeocoder.Guess guess = target == null ? null : AddressGeocoder.locate(target, ds);
-        if (guess != null) {
+        if (guess != null && guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
+            warnings.add("Где-то здесь: " + guess.label()
+                    + " — загрузите дома и проверьте точнее.");
+        } else if (guess != null && guess.confidence == AddressGeocoder.Confidence.STREET) {
+            warnings.add("Улица найдена, но дома " + target.housenumber
+                    + " нет в загруженных данных — загрузите больше домов и перепроверьте.");
+        } else if (guess != null) {
             warnings.add("Предположительно здесь: " + guess.label() + ".");
         } else if (target != null) {
-            warnings.add("Адрес в OSM не найден — проверьте улицу и дом.");
+            warnings.add("Ни улицы, ни дома в OSM нет — загрузите этот участок.");
         } else {
             warnings.add("Не удалось разобрать адрес сети.");
         }

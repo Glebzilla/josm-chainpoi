@@ -42,7 +42,10 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    ([bookmarklets/README.md](bookmarklets/README.md)) and is imported from
    a file. It has addresses and hours but no coordinates: the plugin matches by
    address and, when nothing is found, shows “presumably here” instead of
-   creating a point — a human places it.
+   creating a point — a human places it. Without the exact house it uses the
+   neighbouring numbers and shows “somewhere here” as a band between them; with
+   only the street loaded it highlights the street and asks for more houses.
+   An address is hidden only when neither the street nor the house is loaded.
    **Yarche!** is fetched from 31 regional pages with addresses and coordinates:
    all on the first run, then only nearby regions. **Maria-Ra** comes from one
    “Store map” page containing JSON points and hours. **Lukoil**,

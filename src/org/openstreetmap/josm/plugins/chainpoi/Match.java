@@ -94,7 +94,16 @@ public final class Match {
         switch (status) {
             case MISSING:
                 if (!creatable) {
-                    return guess == null ? "нужна точка" : "предположительно здесь";
+                    if (guess == null) {
+                        return "нужна точка";
+                    }
+                    if (guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
+                        return "где-то здесь";
+                    }
+                    if (guess.confidence == AddressGeocoder.Confidence.STREET) {
+                        return "загрузите дома";
+                    }
+                    return "предположительно здесь";
                 }
                 return "нет в OSM";
             case DIFF:

@@ -28,6 +28,8 @@ final class StoreMarker implements MapViewPaintable {
 
     private final MapView mv;
     private final LatLon pos;
+    /** Второй конец «пятна» между домами; {@code null} для точечной подсказки. */
+    private final LatLon to;
     private final ImageIcon icon;
     private final Color color;
     private final long start = System.currentTimeMillis();
@@ -35,8 +37,13 @@ final class StoreMarker implements MapViewPaintable {
     private Runnable onFinish;
 
     StoreMarker(MapView mv, LatLon pos, ImageIcon icon, Color color) {
+        this(mv, pos, null, icon, color);
+    }
+
+    StoreMarker(MapView mv, LatLon pos, LatLon to, ImageIcon icon, Color color) {
         this.mv = mv;
         this.pos = pos;
+        this.to = to;
         this.icon = icon;
         this.color = color;
         this.timer = new Timer(70, e -> {
@@ -84,18 +91,35 @@ final class StoreMarker implements MapViewPaintable {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
         double pulse = 0.5 + 0.5 * Math.sin(age * Math.PI * 8);
-        int radius = (int) Math.round(15 + 9 * pulse);
         int alpha = (int) Math.round(70 + 110 * (1 - age));
+
+        Point at = p;
+        Point q = to == null ? null : view.getPoint(to);
+        if (q != null) {
+            // «Пятно» между соседними домами: широкая полупрозрачная полоса.
+            at = new Point((p.x + q.x) / 2, (p.y + q.y) / 2);
+            g.setStroke(new BasicStroke(16f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                    Math.min(150, alpha)));
+            g.drawLine(p.x, p.y, q.x, q.y);
+            g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
+                    10f, new float[] {8f, 6f}, 0f));
+            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
+                    Math.min(255, alpha + 80)));
+            g.drawLine(p.x, p.y, q.x, q.y);
+        }
+
+        int radius = (int) Math.round(15 + 9 * pulse);
         g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.min(255, alpha)));
-        g.fill(new Ellipse2D.Double(p.x - radius, p.y - radius, radius * 2.0, radius * 2.0));
+        g.fill(new Ellipse2D.Double(at.x - radius, at.y - radius, radius * 2.0, radius * 2.0));
 
         int ring = (int) Math.round(radius + 4 + 3 * pulse);
         g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.min(255, alpha + 40)));
         g.setStroke(new BasicStroke(2f));
-        g.draw(new Ellipse2D.Double(p.x - ring, p.y - ring, ring * 2.0, ring * 2.0));
+        g.draw(new Ellipse2D.Double(at.x - ring, at.y - ring, ring * 2.0, ring * 2.0));
 
         if (icon != null) {
-            g.drawImage(icon.getImage(), p.x - ICON_PX / 2, p.y - ICON_PX / 2,
+            g.drawImage(icon.getImage(), at.x - ICON_PX / 2, at.y - ICON_PX / 2,
                     ICON_PX, ICON_PX, null);
         }
         g.dispose();

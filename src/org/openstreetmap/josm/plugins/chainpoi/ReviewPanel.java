@@ -1375,9 +1375,18 @@ public class ReviewPanel extends ToggleDialog {
         detail.setRow(row, editDataSet());
         if (row != null && row.match != null
                 && row.match.status == Match.Status.MISSING && !row.match.creatable) {
-            if (row.match.guess != null) {
+            AddressGeocoder.Guess g = row.match.guess;
+            if (g != null && g.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
+                hint.setText("<html><body style='width:400px'>Где-то здесь: "
+                        + g.label() + ". Загрузите дома между ними и проверьте снова; "
+                        + "точку ставит человек.</body></html>");
+            } else if (g != null && g.confidence == AddressGeocoder.Confidence.STREET) {
+                hint.setText("<html><body style='width:400px'>Улица найдена, но нужного дома "
+                        + "в загруженных данных нет. Загрузите больше домов и перепроверьте."
+                        + "</body></html>");
+            } else if (g != null) {
                 hint.setText("<html><body style='width:380px'>Предположительно здесь: "
-                        + row.match.guess.label() + ". Точку поставьте вручную — "
+                        + g.label() + ". Точку поставьте вручную — "
                         + "плагин её не создаёт.</body></html>");
             } else {
                 hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
@@ -1592,8 +1601,23 @@ public class ReviewPanel extends ToggleDialog {
             span = POINT_SPAN_DEG;
         } else if (row.match.guess != null) {
             // У сети нет координат: показываем место, найденное по адресу.
-            center = row.match.guess.point;
-            span = POINT_SPAN_DEG;
+            AddressGeocoder.Guess g = row.match.guess;
+            if (g.confidence == AddressGeocoder.Confidence.NEIGHBOURS
+                    && g.from != null && g.to != null) {
+                Bounds between = new Bounds(g.from, g.to);
+                center = between.getCenter();
+                span = Math.max(POINT_SPAN_DEG,
+                        Math.max(between.getHeight(), between.getWidth()) * 1.6);
+            } else if (g.confidence == AddressGeocoder.Confidence.STREET
+                    && g.anchor != null) {
+                org.openstreetmap.josm.data.osm.BBox bb = g.anchor.getBBox();
+                center = bb.getCenter();
+                span = Math.max(POINT_SPAN_DEG,
+                        Math.max(bb.getHeight(), bb.getWidth()) * 1.2);
+            } else {
+                center = g.point;
+                span = POINT_SPAN_DEG;
+            }
         } else {
             hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
             return;
@@ -1607,6 +1631,10 @@ public class ReviewPanel extends ToggleDialog {
         } else if (row.store != null && row.store.hasCoordinates()) {
             showStoreMarker(row.store);
         } else if (row.match.guess != null) {
+            if (row.match.guess.confidence == AddressGeocoder.Confidence.STREET
+                    && row.match.guess.anchor != null) {
+                flash(row.match.guess.anchor);
+            }
             showGuessMarker(row.store, row.match.guess);
         }
     }
@@ -1621,10 +1649,27 @@ public class ReviewPanel extends ToggleDialog {
             storeMarker.cancel();
             storeMarker = null;
         }
+        if (guess.confidence == AddressGeocoder.Confidence.STREET) {
+            // Улица уже подсвечена; точку в её центре не рисуем, чтобы не врать.
+            hint.setText("Улица найдена, но нужного дома в загруженных данных нет — "
+                    + "загрузите больше домов и перепроверьте.");
+            hint.setForeground(BLUE);
+            return;
+        }
         javax.swing.ImageIcon icon = store == null
                 ? null : chainIcon(iconFor(store.chainId), 22);
-        StoreMarker marker = new StoreMarker(mv, guess.point, icon,
-                new java.awt.Color(0xE6, 0x7E, 0x00));
+        java.awt.Color orange = new java.awt.Color(0xE6, 0x7E, 0x00);
+        StoreMarker marker;
+        if (guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS
+                && guess.from != null && guess.to != null) {
+            marker = new StoreMarker(mv, guess.from, guess.to, icon, orange);
+            hint.setText("Где-то здесь: " + guess.label()
+                    + ". Загрузите дома между ними и проверьте снова.");
+        } else {
+            marker = new StoreMarker(mv, guess.point, icon, orange);
+            hint.setText("Предположительно здесь: " + guess.label()
+                    + ". Точку нужно поставить вручную.");
+        }
         marker.setOnFinish(() -> {
             if (storeMarker == marker) {
                 storeMarker = null;
@@ -1633,8 +1678,6 @@ public class ReviewPanel extends ToggleDialog {
         storeMarker = marker;
         mv.addTemporaryLayer(marker);
         marker.start();
-        hint.setText("Предположительно здесь: " + guess.label()
-                + ". Точку нужно поставить вручную.");
         hint.setForeground(BLUE);
     }
 
