@@ -93,6 +93,9 @@ public final class Match {
     public String text() {
         switch (status) {
             case MISSING:
+                if (!creatable) {
+                    return guess == null ? "нужна точка" : "предположительно здесь";
+                }
                 return "нет в OSM";
             case DIFF:
                 return "расхождения: " + diffs.size();

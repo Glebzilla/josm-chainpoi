@@ -175,7 +175,7 @@ public class ReviewPanel extends ToggleDialog {
         table.setFillsViewportHeight(true);
         table.setRowHeight(20);
         table.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        int[] widths = {26, 140, 150, 40, 140, 48};
+        int[] widths = {26, 158, 145, 40, 140, 48};
         for (int i = 0; i < widths.length; i++) {
             table.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         }
@@ -1361,6 +1361,17 @@ public class ReviewPanel extends ToggleDialog {
     private void updateDetail() {
         ReviewTableModel.Row row = selectedRow();
         detail.setRow(row, editDataSet());
+        if (row != null && row.match != null
+                && row.match.status == Match.Status.MISSING && !row.match.creatable) {
+            if (row.match.guess != null) {
+                hint.setText("<html><body style='width:380px'>Предположительно здесь: "
+                        + row.match.guess.label() + ". Точку поставьте вручную — "
+                        + "плагин её не создаёт.</body></html>");
+            } else {
+                hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
+            }
+            hint.setForeground(BLUE);
+        }
     }
 
     /**
@@ -1849,7 +1860,7 @@ public class ReviewPanel extends ToggleDialog {
                     } else {
                         switch (r.match.status) {
                         case MISSING:
-                            c.setForeground(RED);
+                            c.setForeground(r.match.creatable ? RED : ORANGE);
                             break;
                         case DIFF:
                             c.setForeground(ORANGE);
