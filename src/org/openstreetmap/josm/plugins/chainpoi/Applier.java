@@ -121,6 +121,29 @@ public final class Applier {
         return r;
     }
 
+    /**
+     * Точка в предполагаемом месте по адресу. В отличие от обычного создания,
+     * сюда добавляются адресные теги: другого источника положения у сети нет.
+     */
+    public static Result buildAt(DataSet ds, Store store, LatLon point) {
+        Result r = new Result();
+        if (ds == null || store == null || point == null) {
+            r.skipped++;
+            return r;
+        }
+        Map<String, String> tags = new LinkedHashMap<>(Matcher.tagsForCreate(store));
+        AddressTags address = AddressTags.parseLoose(store.address);
+        if (address != null) {
+            address.putInto(tags);
+        }
+        Node node = new Node(point);
+        node.putAll(tags);
+        r.commands.add(new AddCommand(ds, node));
+        r.touched.add(node);
+        r.created++;
+        return r;
+    }
+
     private static Node newNode(DataSet ds, Store store) {
         Node node = new Node(new LatLon(store.lat, store.lon));
         node.putAll(Matcher.tagsForCreate(store));

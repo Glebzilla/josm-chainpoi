@@ -1114,6 +1114,51 @@ public class ReviewPanel extends ToggleDialog {
         rebuild();
     }
 
+    /**
+     * Создаёт точку в месте, найденном по адресу. Только по явной кнопке:
+     * плагин сам такие точки не ставит.
+     */
+    private void placeAtGuess(ReviewTableModel.Row row) {
+        DataSet ds = editDataSet();
+        if (ds == null || row == null || row.match == null || row.store == null) {
+            return;
+        }
+        AddressGeocoder.Guess guess = row.match.guess;
+        if (guess == null || !guess.precise()) {
+            hint.setText("Сначала загрузите дома: по этой строке нет точного места.");
+            return;
+        }
+        int answer = JOptionPane.showConfirmDialog(this,
+                "Создать точку «" + row.store.displayName() + "» здесь?\n\n"
+                + "Адрес: " + row.store.address + "\n"
+                + "Место: " + guess.label() + "\n\n"
+                + "Точка встанет в адрес, найденный в OSM, а не по координатам сети. "
+                + "Проверьте положение по панорамам и при необходимости перетащите.",
+                "Сетевые магазины", JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (answer != JOptionPane.YES_OPTION) {
+            return;
+        }
+        Applier.Result result = Applier.buildAt(ds, row.store, guess.point);
+        if (result.isEmpty()) {
+            hint.setText("Не удалось создать точку.");
+            return;
+        }
+        noteSources(ds, List.of(row));
+        run(result);
+        row.selected = false;
+        row.reviewed = true;
+        row.skipped = false;
+        row.match = Matcher.check(row.store, ds);
+        resort();
+        updateStatus();
+        selectRow(row);
+        updateDetail();
+        hint.setText("<html><body style='width:340px'>Создано: новая точка. "
+                + "Она выделена — поправьте положение мышью и проверьте теги.</body></html>");
+        hint.setForeground(BLUE);
+    }
+
     /** Применяет одну строку — кнопка «Принять» в панели деталей. */
     private void applyRow(ReviewTableModel.Row row) {
         DataSet ds = editDataSet();
@@ -1487,6 +1532,8 @@ public class ReviewPanel extends ToggleDialog {
         boolean canAccept = m != null && m.canApply()
                 && (m.status == Match.Status.MISSING || m.status == Match.Status.ORPHAN
                     || hasAccepted(row));
+        boolean canPlace = m != null && m.status == Match.Status.MISSING && !m.creatable
+                && m.guess != null && m.guess.precise();
         boolean canSkip = m != null && m.status != Match.Status.OK;
         boolean canLocate = p != null || (row.store != null
                 && (row.store.hasCoordinates() || (m != null && m.guess != null)));
@@ -1494,6 +1541,8 @@ public class ReviewPanel extends ToggleDialog {
         List<PieMenu.Item> items = new ArrayList<>();
         items.add(new PieMenu.Item("Принять", "Принять", PieMenu.Kind.ACCEPT,
                 canAccept, () -> applyRow(row)));
+        items.add(new PieMenu.Item("Поставить точку здесь", "Точка", PieMenu.Kind.PLACE,
+                canPlace, () -> placeAtGuess(row)));
         items.add(new PieMenu.Item("Пропустить", "Пропустить", PieMenu.Kind.SKIP,
                 canSkip, () -> skipRow(row)));
         items.add(new PieMenu.Item("Показать на карте", "Показать", PieMenu.Kind.SHOW,
@@ -1530,7 +1579,7 @@ public class ReviewPanel extends ToggleDialog {
             mi.setEnabled(item.enabled);
             mi.addActionListener(e -> item.action.run());
             menu.add(mi);
-            if (i == 1) {
+            if (i == 2) {
                 menu.addSeparator();
             }
         }
@@ -1583,40 +1632,28 @@ public class ReviewPanel extends ToggleDialog {
         mv.zoomTo(new Bounds(c, spanLat, spanLon));
     }
 
-    /** Переход к магазину: только центрирование и масштаб, без выделения. */
+    /** Переход к магазину: только центрирование, масштаб не меняем. */
     private void showOnMap(ReviewTableModel.Row row) {
         if (MainApplication.getMap() == null || row == null || row.match == null) {
             return;
         }
         OsmPrimitive p = row.match.primitive;
         LatLon center;
-        double span;
         if (p != null) {
-            org.openstreetmap.josm.data.osm.BBox bb = p.getBBox();
-            center = bb.getCenter();
-            double objectSize = Math.max(bb.getHeight(), bb.getWidth());
-            span = Math.max(POINT_SPAN_DEG, objectSize * 3);
+            center = p.getBBox().getCenter();
         } else if (row.store != null && row.store.hasCoordinates()) {
             center = new LatLon(row.store.lat, row.store.lon);
-            span = POINT_SPAN_DEG;
         } else if (row.match.guess != null) {
             // У сети нет координат: показываем место, найденное по адресу.
             AddressGeocoder.Guess g = row.match.guess;
             if (g.confidence == AddressGeocoder.Confidence.NEIGHBOURS
                     && g.from != null && g.to != null) {
-                Bounds between = new Bounds(g.from, g.to);
-                center = between.getCenter();
-                span = Math.max(POINT_SPAN_DEG,
-                        Math.max(between.getHeight(), between.getWidth()) * 1.6);
+                center = new Bounds(g.from, g.to).getCenter();
             } else if (g.confidence == AddressGeocoder.Confidence.STREET
                     && g.anchor != null) {
-                org.openstreetmap.josm.data.osm.BBox bb = g.anchor.getBBox();
-                center = bb.getCenter();
-                span = Math.max(POINT_SPAN_DEG,
-                        Math.max(bb.getHeight(), bb.getWidth()) * 1.2);
+                center = g.anchor.getBBox().getCenter();
             } else {
                 center = g.point;
-                span = POINT_SPAN_DEG;
             }
         } else {
             hint.setText("Адрес в OSM не найден — поставьте точку вручную.");
@@ -1625,7 +1662,11 @@ public class ReviewPanel extends ToggleDialog {
         if (center == null) {
             return;
         }
-        MainApplication.getMap().mapView.zoomTo(new Bounds(center, span, span));
+        MapView mv = MainApplication.getMap().mapView;
+        Bounds view = mv.getRealBounds();
+        double spanLat = view == null ? POINT_SPAN_DEG : view.getHeight();
+        double spanLon = view == null ? POINT_SPAN_DEG : view.getWidth();
+        mv.zoomTo(new Bounds(center, spanLat, spanLon));
         if (p != null) {
             flash(p);
         } else if (row.store != null && row.store.hasCoordinates()) {
@@ -1833,6 +1874,11 @@ public class ReviewPanel extends ToggleDialog {
         @Override
         public void onAccept(ReviewTableModel.Row row) {
             applyRow(row);
+        }
+
+        @Override
+        public void onPlace(ReviewTableModel.Row row) {
+            placeAtGuess(row);
         }
 
         @Override

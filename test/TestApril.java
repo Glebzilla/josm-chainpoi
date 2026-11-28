@@ -34,6 +34,7 @@ public class TestApril {
         nearHouse();
         betweenHouses();
         streetOnly();
+        placeAtGuess();
         fromFile();
         if (args.length > 0) {
             realFile(args[0], args.length > 1 ? args[1] : null);
@@ -219,6 +220,26 @@ public class TestApril {
         Match m = Matcher.check(s, ds);
         System.out.println("адрес «" + address + "» → "
                 + (m.guess == null ? "не найден" : m.guess.label()));
+    }
+
+    private static void placeAtGuess() {
+        Store s = new Store("april", "Апрель", "",
+                "г. Краснодар, ул. Ивана Рослого, 18", Double.NaN, Double.NaN, "",
+                tags());
+        DataSet ds = new DataSet();
+        Node house = new Node(new LatLon(LAT, LON));
+        house.put("addr:street", "улица Ивана Рослого");
+        house.put("addr:housenumber", "18");
+        house.put("building", "yes");
+        ds.addPrimitive(house);
+        Match m = Matcher.check(s, ds);
+        Applier.Result r = Applier.buildAt(ds, s, m.guess.point);
+        Node created = (Node) r.touched.get(0);
+        ds.addPrimitive(created);
+        Match again = Matcher.check(s, ds);
+        System.out.println("поставить точку: created=" + r.created
+                + " addr=" + created.get("addr:street") + " " + created.get("addr:housenumber")
+                + " match=" + again.status + " object=" + (again.primitive == created));
     }
 
     private static void fromFile() {

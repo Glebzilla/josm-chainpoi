@@ -58,6 +58,13 @@ public final class AddressGeocoder {
             this.detail = detail;
         }
 
+        /** Можно ли ставить точку по этой подсказке (дом, строение, интерполяция). */
+        public boolean precise() {
+            return confidence == Confidence.EXACT
+                    || confidence == Confidence.INTERPOLATED
+                    || confidence == Confidence.APPROXIMATE;
+        }
+
         /** «дом 12», «интерполяция 10–14», «между 10 и 20». */
         public String label() {
             switch (confidence) {

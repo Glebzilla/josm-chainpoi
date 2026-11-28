@@ -29,6 +29,9 @@ public class ReviewDetailPanel extends JPanel {
     public interface Listener {
         void onAccept(ReviewTableModel.Row row);
 
+        /** Создать точку в предполагаемом месте по адресу. */
+        void onPlace(ReviewTableModel.Row row);
+
         void onSkip(ReviewTableModel.Row row);
 
         void onNavigate(int delta);
@@ -59,6 +62,7 @@ public class ReviewDetailPanel extends JPanel {
     private final JButton prev = new JButton("◀");
     private final JButton next = new JButton("▶");
     private final JButton accept = new JButton("Принять");
+    private final JButton place = new JButton("Поставить точку");
     private final JButton skip = new JButton("Пропустить");
     private final JButton show = new JButton("Карта");
     private final JButton panorama = new JButton("Панорамы",
@@ -129,6 +133,7 @@ public class ReviewDetailPanel extends JPanel {
         buttons.add(prev);
         buttons.add(next);
         buttons.add(accept);
+        buttons.add(place);
         buttons.add(skip);
         buttons.add(show);
         buttons.add(panorama);
@@ -138,8 +143,9 @@ public class ReviewDetailPanel extends JPanel {
         prev.setToolTipText("Предыдущий объект");
         next.setToolTipText("Следующий объект");
         accept.setToolTipText("Применить отмеченные изменения к этому объекту");
+        place.setToolTipText("Создать точку в месте, найденном по адресу (проверьте по панорамам)");
         skip.setToolTipText("Не менять этот объект");
-        show.setToolTipText("Показать объект на карте (масштаб около 80 м)");
+        show.setToolTipText("Показать объект на карте без смены масштаба");
         close.setToolTipText("Отметить магазин закрытым: shop → disused:shop");
 
         panorama.setToolTipText("Открыть панорамы у этого магазина");
@@ -147,6 +153,7 @@ public class ReviewDetailPanel extends JPanel {
         prev.setPreferredSize(new java.awt.Dimension(36, 24));
         next.setPreferredSize(new java.awt.Dimension(36, 24));
         accept.setPreferredSize(new java.awt.Dimension(92, 24));
+        place.setPreferredSize(new java.awt.Dimension(116, 24));
         skip.setPreferredSize(new java.awt.Dimension(100, 24));
         show.setPreferredSize(new java.awt.Dimension(72, 24));
         close.setPreferredSize(new java.awt.Dimension(92, 24));
@@ -154,6 +161,7 @@ public class ReviewDetailPanel extends JPanel {
         prev.setMargin(same);
         next.setMargin(same);
         accept.setMargin(same);
+        place.setMargin(same);
         skip.setMargin(same);
         show.setMargin(same);
         panorama.setMargin(same);
@@ -164,6 +172,11 @@ public class ReviewDetailPanel extends JPanel {
         accept.addActionListener(e -> {
             if (row != null && row.match.canApply()) {
                 listener.onAccept(row);
+            }
+        });
+        place.addActionListener(e -> {
+            if (row != null) {
+                listener.onPlace(row);
             }
         });
         skip.addActionListener(e -> {
@@ -313,7 +326,11 @@ public class ReviewDetailPanel extends JPanel {
         } else {
             noDiffs.setText("Нечего показывать");
         }
-        accept.setVisible(m.status != Match.Status.ORPHAN && m.status != Match.Status.NO_DATA);
+        boolean canPlace = m.status == Match.Status.MISSING && !m.creatable
+                && m.guess != null && m.guess.precise();
+        place.setVisible(canPlace);
+        accept.setVisible(!canPlace && m.status != Match.Status.ORPHAN
+                && m.status != Match.Status.NO_DATA);
         accept.setEnabled(m.canApply() && hasAccepted());
         close.setVisible(m.status == Match.Status.ORPHAN);
         skip.setEnabled(m.status != Match.Status.OK);
@@ -339,6 +356,7 @@ public class ReviewDetailPanel extends JPanel {
         diffCards.show(diffArea, CARD_NONE);
         noDiffs.setText("Выберите строку в таблице");
         accept.setEnabled(false);
+        place.setVisible(false);
         skip.setEnabled(false);
         show.setEnabled(false);
         panorama.setEnabled(false);
