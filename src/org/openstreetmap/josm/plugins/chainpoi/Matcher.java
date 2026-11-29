@@ -260,7 +260,10 @@ public final class Matcher {
             double d = nearest == null || center == null
                     ? -1
                     : distance(nearest.lat, nearest.lon, center.lat(), center.lon());
-            AddressTags osmAddress = AddressTags.ofPrimitive(p, ds);
+            // Без геометрического поиска здания: в обратной сверке важны
+            // только собственные/родительские адресные теги, иначе на большом
+            // слое получается O(объекты × линии).
+            AddressTags osmAddress = AddressTags.ofPrimitive(p, null);
             AddressTags storeAddress = nearest == null
                     ? null : AddressTags.parseLoose(nearest.address);
             boolean addressMismatch = sameStreetOtherHouse(osmAddress, storeAddress);

@@ -82,7 +82,8 @@ public final class AddressGeocoder {
         private final Map<String, List<Way>> highways = new HashMap<>();
         private final Map<String, Way> bestWay = new HashMap<>();
         private final Map<String, double[]> streetBox = new HashMap<>();
-        private final Map<String, List<LatLon>> streetPoints = new HashMap<>();
+        /** Сумма широт, сумма долгот, количество — для центра улицы без линии. */
+        private final Map<String, double[]> streetPoints = new HashMap<>();
         private final List<Way> interpolations = new ArrayList<>();
     }
 
@@ -131,8 +132,7 @@ public final class AddressGeocoder {
                 addEntry(idx, street, house, c, n);
             }
             if (street != null) {
-                idx.streetPoints.computeIfAbsent(Matcher.streetKey(street),
-                        k -> new ArrayList<>()).add(c);
+                addStreetPoint(idx, street, c);
             }
         }
         for (Way w : ds.getWays()) {
@@ -145,8 +145,7 @@ public final class AddressGeocoder {
                 addEntry(idx, street, w.get("addr:housenumber"), c, w);
             }
             if (street != null && c != null) {
-                idx.streetPoints.computeIfAbsent(Matcher.streetKey(street),
-                        k -> new ArrayList<>()).add(c);
+                addStreetPoint(idx, street, c);
             }
             if (w.hasKey("addr:interpolation")) {
                 idx.interpolations.add(w);
@@ -178,6 +177,14 @@ public final class AddressGeocoder {
             }
         }
         return idx;
+    }
+
+    private static void addStreetPoint(Index idx, String street, LatLon point) {
+        double[] sum = idx.streetPoints.computeIfAbsent(Matcher.streetKey(street),
+                k -> new double[3]);
+        sum[0] += point.lat();
+        sum[1] += point.lon();
+        sum[2]++;
     }
 
     private static void addEntry(Index idx, String street, String house,
@@ -312,15 +319,9 @@ public final class AddressGeocoder {
             return new Guess(c, Confidence.STREET, idx.bestWay.get(key),
                     "улица " + target.street);
         }
-        List<LatLon> points = idx.streetPoints.get(key);
-        if (points != null && !points.isEmpty()) {
-            double lat = 0;
-            double lon = 0;
-            for (LatLon p : points) {
-                lat += p.lat();
-                lon += p.lon();
-            }
-            return new Guess(new LatLon(lat / points.size(), lon / points.size()),
+        double[] sum = idx.streetPoints.get(key);
+        if (sum != null && sum[2] > 0) {
+            return new Guess(new LatLon(sum[0] / sum[2], sum[1] / sum[2]),
                     Confidence.STREET, null, "улица " + target.street);
         }
         return null;

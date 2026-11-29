@@ -945,7 +945,15 @@ public class ReviewPanel extends ToggleDialog {
         List<ReviewTableModel.Row> rows = new ArrayList<>();
         Set<OsmPrimitive> used = new java.util.HashSet<>();
         int hidden = 0;
-        AddressGeocoder.Index addressIndex = AddressGeocoder.index(ds);
+        // Индекс адресов нужен только сетям без координат. Для Магнита и других
+        // сетей с координатами не тратим на него память и время.
+        AddressGeocoder.Index addressIndex = null;
+        for (Store s : active) {
+            if (!s.hasCoordinates()) {
+                addressIndex = AddressGeocoder.index(ds);
+                break;
+            }
+        }
         for (Store s : active) {
             Match m = Matcher.check(s, ds, addressIndex);
             // Адресная сеть: без координат и без адреса в загруженном слое
