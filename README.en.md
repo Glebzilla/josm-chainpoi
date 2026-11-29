@@ -43,9 +43,10 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    a file. It has addresses and hours but no coordinates: the plugin matches by
    address and, when nothing is found, shows “presumably here” instead of
    creating a point — a human places it. Without the exact house but with the
-   street loaded it highlights the street and asks to load or draw the missing
-   houses; it does not guess the number from neighbouring houses. An address is
-   hidden only when neither the street nor the house is loaded.
+   street loaded it highlights the street, names the missing building (for
+   example, “ulitsa Ivana Roslogo, 18”) and asks to load or draw it; it does not
+   guess the number from neighbouring houses. An address is hidden only when
+   neither the street nor the house is loaded.
    A row with a found place has a **“Place point”** button: after confirmation it
    creates the point there (with address tags) and selects it for manual
    adjustment. Double-click and **Map** only flash the object in two colours;

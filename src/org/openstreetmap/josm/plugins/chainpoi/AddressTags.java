@@ -298,6 +298,20 @@ public final class AddressTags {
         return s.isEmpty() ? null : s;
     }
 
+    /** «улица Ивана Рослого, 18» для подсказок. */
+    public String display() {
+        if (street == null && housenumber == null) {
+            return "";
+        }
+        if (street == null) {
+            return housenumber;
+        }
+        if (housenumber == null) {
+            return street;
+        }
+        return street + ", " + housenumber;
+    }
+
     /** Теги адреса, которых не хватает в карте тегов. */
     public void putInto(Map<String, String> tags) {
         if (street != null && !tags.containsKey("addr:street")) {

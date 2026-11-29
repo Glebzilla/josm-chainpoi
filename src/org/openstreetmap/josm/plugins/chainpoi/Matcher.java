@@ -187,9 +187,9 @@ public final class Matcher {
                 : (index == null ? AddressGeocoder.locate(target, ds)
                                  : AddressGeocoder.locate(target, index));
         if (guess != null && guess.confidence == AddressGeocoder.Confidence.STREET) {
-            warnings.add("Улица найдена, но дома " + target.housenumber
-                    + " нет в загруженных данных — загрузите или нарисуйте "
-                    + "ещё дома на этой улице и перепроверьте.");
+            warnings.add("Улица найдена, но здания «" + target.display()
+                    + "» нет в загруженных данных — загрузите или нарисуйте его "
+                    + "и перепроверьте.");
         } else if (guess != null) {
             warnings.add("Предположительно здесь: " + guess.label() + ".");
         } else if (target != null) {

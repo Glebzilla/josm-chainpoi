@@ -265,8 +265,12 @@ public class ReviewDetailPanel extends JPanel {
             if (m.guess == null) {
                 sb.append('\n').append("адрес в OSM не найден — поставьте точку вручную");
             } else if (m.guess.confidence == AddressGeocoder.Confidence.STREET) {
+                AddressTags want = AddressTags.parseLoose(row.store.address);
+                String missing = want == null || want.display().isEmpty()
+                        ? row.store.address : want.display();
                 sb.append('\n').append(m.guess.label())
-                        .append(" — нужного дома нет; загрузите или нарисуйте дома");
+                        .append(" — не хватает здания: ").append(missing)
+                        .append('\n').append("загрузите или нарисуйте его и перепроверьте");
             } else {
                 sb.append('\n').append("предположительно здесь: ").append(m.guess.label());
                 String ref2 = ReviewTableModel.ref(m.guess.anchor);

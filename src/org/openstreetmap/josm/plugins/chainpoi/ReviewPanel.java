@@ -1421,9 +1421,12 @@ public class ReviewPanel extends ToggleDialog {
                 && row.match.status == Match.Status.MISSING && !row.match.creatable) {
             AddressGeocoder.Guess g = row.match.guess;
             if (g != null && g.confidence == AddressGeocoder.Confidence.STREET) {
-                hint.setText("<html><body style='width:420px'>Улица найдена, но нужного дома "
-                        + "в загруженных данных нет. Загрузите или нарисуйте ещё дома "
-                        + "на этой улице и перепроверьте.</body></html>");
+                AddressTags want = AddressTags.parseLoose(row.store.address);
+                String missing = want == null || want.display().isEmpty()
+                        ? row.store.address : want.display();
+                hint.setText("<html><body style='width:440px'>Улица найдена, но здания «"
+                        + missing + "» в загруженных данных нет. Загрузите или нарисуйте "
+                        + "его и перепроверьте.</body></html>");
             } else if (g != null) {
                 hint.setText("<html><body style='width:380px'>Предположительно здесь: "
                         + g.label() + ". Точку поставьте вручную — "
@@ -1661,8 +1664,11 @@ public class ReviewPanel extends ToggleDialog {
         }
         if (guess.confidence == AddressGeocoder.Confidence.STREET) {
             // Улица уже подсвечена; точку в её центре не рисуем, чтобы не врать.
-            hint.setText("Улица найдена, но нужного дома в загруженных данных нет — "
-                    + "загрузите или нарисуйте ещё дома на этой улице и перепроверьте.");
+            AddressTags want = store == null ? null : AddressTags.parseLoose(store.address);
+            String missing = want == null || want.display().isEmpty()
+                    ? "с указанным адресом" : "«" + want.display() + "»";
+            hint.setText("Улица найдена, но здания " + missing + " нет — "
+                    + "загрузите или нарисуйте его и перепроверьте.");
             hint.setForeground(BLUE);
             return;
         }
