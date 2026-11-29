@@ -241,14 +241,30 @@ public final class Matcher {
                 // У сети только адреса: расстояние не измерить, «закрылся» не предлагаем.
                 continue;
             }
-            double d = nearestStore(stores, p, profile.id);
-            if (d > ORPHAN_RADIUS_M) {
+            Store nearest = nearestStore(stores, p, profile.id);
+            LatLon center = center(p);
+            double d = nearest == null || center == null
+                    ? Double.MAX_VALUE
+                    : distance(nearest.lat, nearest.lon, center.lat(), center.lon());
+            AddressTags osmAddress = AddressTags.ofPrimitive(p, ds);
+            AddressTags storeAddress = nearest == null
+                    ? null : AddressTags.parseLoose(nearest.address);
+            boolean addressMismatch = sameStreetOtherHouse(osmAddress, storeAddress);
+            if (d > ORPHAN_RADIUS_M || addressMismatch) {
                 List<String> warnings = new ArrayList<>();
                 warnings.add("В OSM есть магазин сети, а у сети его в этом месте нет.");
                 if (d < Double.MAX_VALUE) {
                     warnings.add("Ближайший магазин сети — в " + Math.round(d) + " м.");
                 }
-                out.add(Match.orphan(p, d, warnings));
+                if (addressMismatch) {
+                    warnings.add("В OSM адрес «" + osmAddress.display()
+                            + "», у ближайшего магазина сети — «"
+                            + storeAddress.display() + "». Возможно, это другой магазин "
+                            + "или ошибка адреса, а не закрытие.");
+                }
+                out.add(addressMismatch
+                        ? Match.orphanWeak(p, d, warnings)
+                        : Match.orphan(p, d, warnings));
             }
         }
         out.sort(Comparator.comparingDouble(m -> m.distance));
@@ -454,12 +470,13 @@ public final class Matcher {
         return p != null && !p.isDeleted() && !p.isIncomplete();
     }
 
-    private static double nearestStore(Collection<Store> stores, OsmPrimitive p, String chain) {
+    private static Store nearestStore(Collection<Store> stores, OsmPrimitive p, String chain) {
         LatLon c = center(p);
         if (c == null) {
-            return Double.MAX_VALUE;
+            return null;
         }
-        double best = Double.MAX_VALUE;
+        Store best = null;
+        double bestD = Double.MAX_VALUE;
         for (Store s : stores) {
             if (chain != null && !chain.equals(s.chainId)) {
                 continue;
@@ -468,11 +485,27 @@ public final class Matcher {
                 continue;
             }
             double d = distance(s.lat, s.lon, c.lat(), c.lon());
-            if (d < best) {
-                best = d;
+            if (d < bestD) {
+                bestD = d;
+                best = s;
             }
         }
         return best;
+    }
+
+    /**
+     * Тот же улица, но другой дом. Тогда близкий магазин сети — это соседнее
+     * здание, а не тот же объект: такой OSM-объект показываем как «нет в сети».
+     */
+    private static boolean sameStreetOtherHouse(AddressTags osm, AddressTags store) {
+        if (osm == null || store == null || osm.street == null || store.street == null
+                || osm.housenumber == null || store.housenumber == null) {
+            return false;
+        }
+        if (!sameStreet(osm.street, store.street)) {
+            return false;
+        }
+        return AddressTags.houseMatch(osm.housenumber, store.housenumber) < 0;
     }
 
     /** Есть ли у сети хотя бы одна точка с координатами. */

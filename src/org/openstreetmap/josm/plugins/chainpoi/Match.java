@@ -40,15 +40,23 @@ public final class Match {
     public final boolean creatable;
     /** Предполагаемое место по адресу; {@code null}, если адрес не найден. */
     public final AddressGeocoder.Guess guess;
+    /** Ставить ли галочку по умолчанию (сомнительные «закрылся» — нет). */
+    public final boolean preselect;
 
     private Match(Status status, OsmPrimitive primitive, double distance,
                   List<FieldDiff> diffs, List<String> warnings) {
-        this(status, primitive, distance, diffs, warnings, true, null);
+        this(status, primitive, distance, diffs, warnings, true, null, true);
     }
 
     private Match(Status status, OsmPrimitive primitive, double distance,
                   List<FieldDiff> diffs, List<String> warnings,
                   boolean creatable, AddressGeocoder.Guess guess) {
+        this(status, primitive, distance, diffs, warnings, creatable, guess, true);
+    }
+
+    private Match(Status status, OsmPrimitive primitive, double distance,
+                  List<FieldDiff> diffs, List<String> warnings,
+                  boolean creatable, AddressGeocoder.Guess guess, boolean preselect) {
         this.status = status;
         this.primitive = primitive;
         this.distance = distance;
@@ -56,6 +64,7 @@ public final class Match {
         this.warnings = Collections.unmodifiableList(new ArrayList<>(warnings));
         this.creatable = creatable;
         this.guess = guess;
+        this.preselect = preselect;
     }
 
     public static Match missing() {
@@ -82,6 +91,15 @@ public final class Match {
 
     public static Match orphan(OsmPrimitive p, double distance, List<String> warnings) {
         return new Match(Status.ORPHAN, p, distance, Collections.emptyList(), warnings);
+    }
+
+    /**
+     * «Нет в данных сети», но адрес в OSM отличается от ближайшего магазина:
+     * возможно, это ошибка адреса, а не закрытие. Галочку не ставим.
+     */
+    public static Match orphanWeak(OsmPrimitive p, double distance, List<String> warnings) {
+        return new Match(Status.ORPHAN, p, distance, Collections.emptyList(), warnings,
+                true, null, false);
     }
 
     public static Match of(Status status, OsmPrimitive p, double distance,

@@ -31,7 +31,7 @@ public class ReviewTableModel extends AbstractTableModel {
         public Row(Store store, Match match) {
             this.store = store;
             this.match = match;
-            this.selected = match != null
+            this.selected = match != null && match.preselect
                     && (match.canApply()
                         || (match.status == Match.Status.DIFF)
                         || (match.status == Match.Status.OTHER_FORMAT && !match.diffs.isEmpty()));
