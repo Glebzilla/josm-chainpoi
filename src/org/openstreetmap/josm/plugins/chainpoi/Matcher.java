@@ -215,18 +215,32 @@ public final class Matcher {
      * Скорее всего закрылись, но расстояние может быть большим — решает человек.
      */
     public static List<Match> orphans(Collection<Store> stores, DataSet ds) {
-        return orphans(stores, ds, null);
+        return orphans(stores, ds, null, null);
     }
 
     /** То же, но только объекты внутри проверенной области. */
     public static List<Match> orphans(Collection<Store> stores, DataSet ds, Bounds area) {
+        return orphans(stores, ds, area, null);
+    }
+
+    /**
+     * @param checkedChains сети, которые реально запрашивались в этой области,
+     *                      даже если они вернули ноль магазинов. Без этого сеть
+     *                      с пустой выборкой не участвовала бы в обратной сверке.
+     */
+    public static List<Match> orphans(Collection<Store> stores, DataSet ds, Bounds area,
+                                      Collection<String> checkedChains) {
         List<Match> out = new ArrayList<>();
         if (ds == null || stores == null) {
             return out;
         }
         java.util.Set<String> loaded = new java.util.HashSet<>();
-        for (Store s : stores) {
-            loaded.add(s.chainId);
+        if (checkedChains != null) {
+            loaded.addAll(checkedChains);
+        } else {
+            for (Store s : stores) {
+                loaded.add(s.chainId);
+            }
         }
         for (OsmPrimitive p : chainPrimitives(ds)) {
             if ((!p.hasKey("shop") && !p.hasKey("amenity"))
@@ -237,23 +251,23 @@ public final class Matcher {
             if (profile == null || !profile.completeSource || !loaded.contains(profile.id)) {
                 continue;
             }
-            if (!hasCoordinates(stores, profile.id)) {
+            if (profile.addressOnly) {
                 // У сети только адреса: расстояние не измерить, «закрылся» не предлагаем.
                 continue;
             }
             Store nearest = nearestStore(stores, p, profile.id);
             LatLon center = center(p);
             double d = nearest == null || center == null
-                    ? Double.MAX_VALUE
+                    ? -1
                     : distance(nearest.lat, nearest.lon, center.lat(), center.lon());
             AddressTags osmAddress = AddressTags.ofPrimitive(p, ds);
             AddressTags storeAddress = nearest == null
                     ? null : AddressTags.parseLoose(nearest.address);
             boolean addressMismatch = sameStreetOtherHouse(osmAddress, storeAddress);
-            if (d > ORPHAN_RADIUS_M || addressMismatch) {
+            if (nearest == null || d > ORPHAN_RADIUS_M || addressMismatch) {
                 List<String> warnings = new ArrayList<>();
                 warnings.add("В OSM есть магазин сети, а у сети его в этом месте нет.");
-                if (d < Double.MAX_VALUE) {
+                if (nearest != null) {
                     warnings.add("Ближайший магазин сети — в " + Math.round(d) + " м.");
                 }
                 if (addressMismatch) {

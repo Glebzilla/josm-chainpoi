@@ -44,6 +44,9 @@ public final class Profile {
     /** Искать объект по адресу, если по координатам рядом ничего не нашлось. */
     public boolean matchByAddress;
 
+    /** У сети только адреса, координат нет: обратную сверку по расстоянию не делаем. */
+    public boolean addressOnly;
+
     /** Группа для одного переключателя, например «Аптеки». */
     public String group;
 
@@ -74,6 +77,12 @@ public final class Profile {
     /** Разрешить поиск по адресу, когда координаты не дали результата. */
     public Profile byAddress() {
         this.matchByAddress = true;
+        return this;
+    }
+
+    /** Пометить сеть как «только адреса». */
+    public Profile addressOnly() {
+        this.addressOnly = true;
         return this;
     }
 

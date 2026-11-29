@@ -99,6 +99,7 @@ public final class Profiles {
                     store -> new LinkedHashMap<>(store.tags), null)
                     .inGroup("Аптеки")
                     .byAddress()
+                    .addressOnly()
                     .withNote("Источник — адреса аптек, без координат. Плагин ищет объект "
                             + "по адресу, а если его нет, показывает «предположительно здесь»; "
                             + "точку нужно поставить вручную.")

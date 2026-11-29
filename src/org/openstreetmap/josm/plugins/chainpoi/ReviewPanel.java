@@ -105,6 +105,8 @@ public class ReviewPanel extends ToggleDialog {
 
     /** Сети, загруженные из файла (для них переключателя нет). */
     private final Set<String> fileChains = new LinkedHashSet<>();
+    /** Сети, которые реально запрашивались при последней проверке области. */
+    private final Set<String> checkedChains = new LinkedHashSet<>();
     private final Set<String> enabledChains = new LinkedHashSet<>();
 
     /** Переключатели сетей: нажатая кнопка — сеть проверяется. */
@@ -411,6 +413,7 @@ public class ReviewPanel extends ToggleDialog {
         new Thread(() -> {
             try {
                 List<Store> fetched = new ArrayList<>();
+                Set<String> checked = new java.util.HashSet<>();
                 for (ChainProvider provider : providers) {
                     boolean on = enabled.contains(provider.id())
                             || ("magnit".equals(provider.id())
@@ -420,6 +423,10 @@ public class ReviewPanel extends ToggleDialog {
                     }
                     try {
                         fetched.addAll(provider.fetch(query));
+                        checked.add(provider.id());
+                        if ("magnit".equals(provider.id())) {
+                            checked.add("magnit-kosmetik");
+                        }
                     } catch (Exception ex) {
                         Logging.warn("chainpoi: " + provider.name() + ": " + ex.getMessage());
                     }
@@ -428,6 +435,8 @@ public class ReviewPanel extends ToggleDialog {
                 // «Проверить» не должно их выбрасывать.
                 fetched.addAll(fileStores);
                 SwingUtilities.invokeLater(() -> {
+                    checkedChains.clear();
+                    checkedChains.addAll(checked);
                     stores = fetched;
                     checkedBounds = query;
                     rebuild();
@@ -952,7 +961,10 @@ public class ReviewPanel extends ToggleDialog {
         }
         hiddenUnplaced = hidden;
         if (checkedBounds != null) {
-            for (Match orphan : Matcher.orphans(active, ds, checkedBounds)) {
+            Set<String> checked = new java.util.HashSet<>(checkedChains);
+            checked.retainAll(enabledChains);
+            checked.addAll(fileChains);
+            for (Match orphan : Matcher.orphans(active, ds, checkedBounds, checked)) {
                 rows.add(new ReviewTableModel.Row(null, orphan));
                 if (orphan.primitive != null) {
                     used.add(orphan.primitive);
