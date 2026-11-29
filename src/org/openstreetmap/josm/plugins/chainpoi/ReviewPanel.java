@@ -936,8 +936,9 @@ public class ReviewPanel extends ToggleDialog {
         List<ReviewTableModel.Row> rows = new ArrayList<>();
         Set<OsmPrimitive> used = new java.util.HashSet<>();
         int hidden = 0;
+        AddressGeocoder.Index addressIndex = AddressGeocoder.index(ds);
         for (Store s : active) {
-            Match m = Matcher.check(s, ds);
+            Match m = Matcher.check(s, ds, addressIndex);
             // Адресная сеть: без координат и без адреса в загруженном слое
             // строку не показываем — сверять и ставить её негде.
             if (!s.hasCoordinates() && m != null && !m.creatable && m.guess == null) {
@@ -1419,14 +1420,10 @@ public class ReviewPanel extends ToggleDialog {
         if (row != null && row.match != null
                 && row.match.status == Match.Status.MISSING && !row.match.creatable) {
             AddressGeocoder.Guess g = row.match.guess;
-            if (g != null && g.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
-                hint.setText("<html><body style='width:400px'>Где-то здесь: "
-                        + g.label() + ". Загрузите дома между ними и проверьте снова; "
-                        + "точку ставит человек.</body></html>");
-            } else if (g != null && g.confidence == AddressGeocoder.Confidence.STREET) {
-                hint.setText("<html><body style='width:400px'>Улица найдена, но нужного дома "
-                        + "в загруженных данных нет. Загрузите больше домов и перепроверьте."
-                        + "</body></html>");
+            if (g != null && g.confidence == AddressGeocoder.Confidence.STREET) {
+                hint.setText("<html><body style='width:420px'>Улица найдена, но нужного дома "
+                        + "в загруженных данных нет. Загрузите или нарисуйте ещё дома "
+                        + "на этой улице и перепроверьте.</body></html>");
             } else if (g != null) {
                 hint.setText("<html><body style='width:380px'>Предположительно здесь: "
                         + g.label() + ". Точку поставьте вручную — "
@@ -1530,8 +1527,6 @@ public class ReviewPanel extends ToggleDialog {
         boolean canAccept = m != null && m.canApply()
                 && (m.status == Match.Status.MISSING || m.status == Match.Status.ORPHAN
                     || hasAccepted(row));
-        boolean canPlace = m != null && m.status == Match.Status.MISSING && !m.creatable
-                && m.guess != null && m.guess.precise();
         boolean canSkip = m != null && m.status != Match.Status.OK;
         boolean canLocate = p != null || (row.store != null
                 && (row.store.hasCoordinates() || (m != null && m.guess != null)));
@@ -1539,8 +1534,6 @@ public class ReviewPanel extends ToggleDialog {
         List<PieMenu.Item> items = new ArrayList<>();
         items.add(new PieMenu.Item("Принять", "Принять", PieMenu.Kind.ACCEPT,
                 canAccept, () -> applyRow(row)));
-        items.add(new PieMenu.Item("Поставить точку здесь", "Точка", PieMenu.Kind.PLACE,
-                canPlace, () -> placeAtGuess(row)));
         items.add(new PieMenu.Item("Пропустить", "Пропустить", PieMenu.Kind.SKIP,
                 canSkip, () -> skipRow(row)));
         items.add(new PieMenu.Item("Показать на карте", "Показать", PieMenu.Kind.SHOW,
@@ -1577,7 +1570,7 @@ public class ReviewPanel extends ToggleDialog {
             mi.setEnabled(item.enabled);
             mi.addActionListener(e -> item.action.run());
             menu.add(mi);
-            if (i == 2) {
+            if (i == 1) {
                 menu.addSeparator();
             }
         }
@@ -1669,7 +1662,7 @@ public class ReviewPanel extends ToggleDialog {
         if (guess.confidence == AddressGeocoder.Confidence.STREET) {
             // Улица уже подсвечена; точку в её центре не рисуем, чтобы не врать.
             hint.setText("Улица найдена, но нужного дома в загруженных данных нет — "
-                    + "загрузите больше домов и перепроверьте.");
+                    + "загрузите или нарисуйте ещё дома на этой улице и перепроверьте.");
             hint.setForeground(BLUE);
             return;
         }
@@ -1677,17 +1670,9 @@ public class ReviewPanel extends ToggleDialog {
                 ? null : chainIcon(iconFor(store.chainId), 22);
         java.awt.Color orange = new java.awt.Color(0xE6, 0x7E, 0x00);
         java.awt.Color blue = new java.awt.Color(0x1B, 0x5E, 0x9A);
-        StoreMarker marker;
-        if (guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS
-                && guess.from != null && guess.to != null) {
-            marker = new StoreMarker(mv, guess.from, guess.to, icon, orange, blue);
-            hint.setText("Где-то здесь: " + guess.label()
-                    + ". Загрузите дома между ними и проверьте снова.");
-        } else {
-            marker = new StoreMarker(mv, guess.point, icon, orange, blue);
-            hint.setText("Предположительно здесь: " + guess.label()
-                    + ". Точку нужно поставить вручную.");
-        }
+        StoreMarker marker = new StoreMarker(mv, guess.point, icon, orange, blue);
+        hint.setText("Предположительно здесь: " + guess.label()
+                + ". Точку нужно поставить вручную.");
         marker.setOnFinish(() -> {
             if (storeMarker == marker) {
                 storeMarker = null;

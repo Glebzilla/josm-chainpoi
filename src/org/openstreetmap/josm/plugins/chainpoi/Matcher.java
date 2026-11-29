@@ -50,6 +50,14 @@ public final class Matcher {
     }
 
     public static Match check(Store store, DataSet ds) {
+        return check(store, ds, null);
+    }
+
+    /**
+     * То же, но с готовым адресным индексом: при проверке сотен адресов
+     * индекс собирается один раз, а не для каждого магазина.
+     */
+    public static Match check(Store store, DataSet ds, AddressGeocoder.Index index) {
         if (ds == null) {
             return Match.noData();
         }
@@ -64,7 +72,7 @@ public final class Matcher {
         // координат, если сайт ставит точки «на глаз». Сети без координат
         // ищутся только по адресу.
         if (profile.matchByAddress || !hasCoordinates) {
-            OsmPrimitive addressMatch = findAddressMatch(store, ds, profile);
+            OsmPrimitive addressMatch = findAddressMatch(store, ds, profile, index);
             if (addressMatch != null) {
                 best = addressMatch;
                 LatLon c = center(addressMatch);
@@ -75,7 +83,7 @@ public final class Matcher {
         }
 
         if (!byAddress && !hasCoordinates) {
-            return unlocated(store, ds);
+            return unlocated(store, ds, index);
         }
 
         if (!byAddress) {
@@ -170,18 +178,18 @@ public final class Matcher {
      * Магазин без координат: объекта сети в OSM нет. Создавать точку нельзя,
      * но можно подсказать место по адресу — «предположительно здесь».
      */
-    private static Match unlocated(Store store, DataSet ds) {
+    private static Match unlocated(Store store, DataSet ds, AddressGeocoder.Index index) {
         List<String> warnings = new ArrayList<>();
         warnings.add("У сети нет координат: точку нужно поставить вручную, "
                 + "плагин не создаёт её автоматически.");
         AddressTags target = AddressTags.parseLoose(store.address);
-        AddressGeocoder.Guess guess = target == null ? null : AddressGeocoder.locate(target, ds);
-        if (guess != null && guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
-            warnings.add("Где-то здесь: " + guess.label()
-                    + " — загрузите дома и проверьте точнее.");
-        } else if (guess != null && guess.confidence == AddressGeocoder.Confidence.STREET) {
+        AddressGeocoder.Guess guess = target == null ? null
+                : (index == null ? AddressGeocoder.locate(target, ds)
+                                 : AddressGeocoder.locate(target, index));
+        if (guess != null && guess.confidence == AddressGeocoder.Confidence.STREET) {
             warnings.add("Улица найдена, но дома " + target.housenumber
-                    + " нет в загруженных данных — загрузите больше домов и перепроверьте.");
+                    + " нет в загруженных данных — загрузите или нарисуйте "
+                    + "ещё дома на этой улице и перепроверьте.");
         } else if (guess != null) {
             warnings.add("Предположительно здесь: " + guess.label() + ".");
         } else if (target != null) {
@@ -311,28 +319,37 @@ public final class Matcher {
      * улица (без типа и регистра) и номер дома; город отдельно не проверяем,
      * потому что сверка идёт внутри загруженной области.
      */
-    private static OsmPrimitive findAddressMatch(Store store, DataSet ds, Profile profile) {
+    private static OsmPrimitive findAddressMatch(Store store, DataSet ds, Profile profile,
+                                                 AddressGeocoder.Index index) {
         AddressTags target = AddressTags.parseLoose(store.address);
         if (target == null || target.street == null || target.housenumber == null) {
             return null;
         }
         List<OsmPrimitive> exact = new ArrayList<>();
         List<OsmPrimitive> sameHouse = new ArrayList<>();
-        for (Node n : ds.getNodes()) {
-            if (usable(n) && profile.matches(n)) {
-                addByAddress(n, target, ds, exact, sameHouse);
+        if (index != null) {
+            // Быстрый путь: адреса уже разобраны один раз на всю проверку.
+            addIndexed(AddressGeocoder.exactEntries(index, target.street, target.housenumber),
+                    target, profile, exact, sameHouse);
+            addIndexed(AddressGeocoder.baseEntries(index, target.street, target.housenumber),
+                    target, profile, exact, sameHouse);
+        } else {
+            for (Node n : ds.getNodes()) {
+                if (usable(n) && profile.matches(n)) {
+                    addByAddress(n, target, ds, exact, sameHouse);
+                }
             }
-        }
-        for (Way w : ds.getWays()) {
-            if (usable(w) && (w.hasKey("shop") || w.hasKey("amenity"))
-                    && profile.matches(w)) {
-                addByAddress(w, target, ds, exact, sameHouse);
+            for (Way w : ds.getWays()) {
+                if (usable(w) && (w.hasKey("shop") || w.hasKey("amenity"))
+                        && profile.matches(w)) {
+                    addByAddress(w, target, ds, exact, sameHouse);
+                }
             }
-        }
-        for (Relation r : ds.getRelations()) {
-            if (usable(r) && (r.hasKey("shop") || r.hasKey("amenity"))
-                    && profile.matches(r)) {
-                addByAddress(r, target, ds, exact, sameHouse);
+            for (Relation r : ds.getRelations()) {
+                if (usable(r) && (r.hasKey("shop") || r.hasKey("amenity"))
+                        && profile.matches(r)) {
+                    addByAddress(r, target, ds, exact, sameHouse);
+                }
             }
         }
         // Точный номер дома важнее: «18» и «18 к3» — один дом, но если есть
@@ -358,6 +375,26 @@ public final class Matcher {
             }
         }
         return best;
+    }
+
+    private static void addIndexed(List<AddressGeocoder.Entry> entries, AddressTags target,
+                                   Profile profile, List<OsmPrimitive> exact,
+                                   List<OsmPrimitive> sameHouse) {
+        if (entries == null) {
+            return;
+        }
+        for (AddressGeocoder.Entry e : entries) {
+            OsmPrimitive p = e.primitive;
+            if (!usable(p) || !profile.matches(p)) {
+                continue;
+            }
+            int match = AddressTags.houseMatch(e.house, target.housenumber);
+            if (match == 0 && !exact.contains(p)) {
+                exact.add(p);
+            } else if (match == 1 && !sameHouse.contains(p)) {
+                sameHouse.add(p);
+            }
+        }
     }
 
     private static void addByAddress(OsmPrimitive p, AddressTags target, DataSet ds,
@@ -600,6 +637,13 @@ public final class Matcher {
 
     static boolean sameStreet(String a, String b) {
         return streetTokens(a).equals(streetTokens(b));
+    }
+
+    /** Ключ улицы для индекса: те же слова, что сравнивает {@link #sameStreet}. */
+    static String streetKey(String s) {
+        java.util.List<String> tokens = new ArrayList<>(streetTokens(s));
+        java.util.Collections.sort(tokens);
+        return String.join(" ", tokens);
     }
 
     private static Set<String> streetTokens(String s) {

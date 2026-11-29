@@ -32,7 +32,6 @@ public class TestApril {
         interpolation(store);
         trickyAddresses();
         nearHouse();
-        betweenHouses();
         streetOnly();
         placeAtGuess();
         fromFile();
@@ -67,8 +66,11 @@ public class TestApril {
             System.out.println("реальный файл: chain=" + file.chainId
                     + " points=" + file.stores.size() + " без координат=" + without);
             int shown = 0;
+            org.openstreetmap.josm.plugins.chainpoi.AddressGeocoder.Index idx =
+                    org.openstreetmap.josm.plugins.chainpoi.AddressGeocoder.index(osm);
+            long started = System.currentTimeMillis();
             for (Store s : file.stores) {
-                Match m = Matcher.check(s, osm);
+                Match m = Matcher.check(s, osm, idx);
                 if (m.primitive == null && m.guess == null) {
                     continue;
                 }
@@ -82,7 +84,8 @@ public class TestApril {
                     break;
                 }
             }
-            System.out.println("показано совпадений: " + shown);
+            System.out.println("показано совпадений: " + shown
+                    + " за " + (System.currentTimeMillis() - started) + " мс");
         } catch (Exception e) {
             System.out.println("реальный файл: ошибка " + e);
         }
@@ -164,23 +167,6 @@ public class TestApril {
         Match m = Matcher.check(s, ds);
         System.out.println("строение вместо дома: "
                 + (m.guess == null ? "не найден" : m.guess.label()));
-    }
-
-    private static void betweenHouses() {
-        Store s = new Store("april", "Апрель", "",
-                "г. Краснодар, ул. Ивана Рослого, 18", Double.NaN, Double.NaN, "", tags());
-        DataSet ds = new DataSet();
-        for (int house : new int[] {10, 20}) {
-            Node n = new Node(new LatLon(LAT, LON + (house == 10 ? 0 : 0.001)));
-            n.put("addr:street", "улица Ивана Рослого");
-            n.put("addr:housenumber", String.valueOf(house));
-            n.put("building", "yes");
-            ds.addPrimitive(n);
-        }
-        Match m = Matcher.check(s, ds);
-        System.out.println("между домами: " + m.text() + " | "
-                + (m.guess == null ? "нет" : m.guess.label())
-                + " | отрезок=" + (m.guess != null && m.guess.from != null));
     }
 
     private static void streetOnly() {

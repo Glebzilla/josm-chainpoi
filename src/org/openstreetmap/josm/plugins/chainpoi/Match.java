@@ -97,9 +97,6 @@ public final class Match {
                     if (guess == null) {
                         return "нужна точка";
                     }
-                    if (guess.confidence == AddressGeocoder.Confidence.NEIGHBOURS) {
-                        return "где-то здесь";
-                    }
                     if (guess.confidence == AddressGeocoder.Confidence.STREET) {
                         return "загрузите дома";
                     }

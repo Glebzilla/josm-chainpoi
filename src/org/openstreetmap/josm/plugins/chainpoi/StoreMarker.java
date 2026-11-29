@@ -28,8 +28,6 @@ final class StoreMarker implements MapViewPaintable {
 
     private final MapView mv;
     private final LatLon pos;
-    /** Второй конец «пятна» между домами; {@code null} для точечной подсказки. */
-    private final LatLon to;
     private final ImageIcon icon;
     private final Color color;
     /** Второй цвет вспышки: кольцо и пунктир. */
@@ -39,21 +37,12 @@ final class StoreMarker implements MapViewPaintable {
     private Runnable onFinish;
 
     StoreMarker(MapView mv, LatLon pos, ImageIcon icon, Color color) {
-        this(mv, pos, null, icon, color, Color.WHITE);
-    }
-
-    StoreMarker(MapView mv, LatLon pos, LatLon to, ImageIcon icon, Color color) {
-        this(mv, pos, to, icon, color, Color.WHITE);
+        this(mv, pos, icon, color, Color.WHITE);
     }
 
     StoreMarker(MapView mv, LatLon pos, ImageIcon icon, Color color, Color second) {
-        this(mv, pos, null, icon, color, second);
-    }
-
-    StoreMarker(MapView mv, LatLon pos, LatLon to, ImageIcon icon, Color color, Color second) {
         this.mv = mv;
         this.pos = pos;
-        this.to = to;
         this.icon = icon;
         this.color = color;
         this.second = second == null ? Color.WHITE : second;
@@ -105,21 +94,6 @@ final class StoreMarker implements MapViewPaintable {
         int alpha = (int) Math.round(70 + 110 * (1 - age));
 
         Point at = p;
-        Point q = to == null ? null : view.getPoint(to);
-        if (q != null) {
-            // «Пятно» между соседними домами: широкая полупрозрачная полоса.
-            at = new Point((p.x + q.x) / 2, (p.y + q.y) / 2);
-            g.setStroke(new BasicStroke(16f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
-            g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(),
-                    Math.min(150, alpha)));
-            g.drawLine(p.x, p.y, q.x, q.y);
-            g.setStroke(new BasicStroke(2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND,
-                    10f, new float[] {8f, 6f}, 0f));
-            g.setColor(new Color(second.getRed(), second.getGreen(), second.getBlue(),
-                    Math.min(255, alpha + 80)));
-            g.drawLine(p.x, p.y, q.x, q.y);
-        }
-
         int radius = (int) Math.round(15 + 9 * pulse);
         g.setColor(new Color(color.getRed(), color.getGreen(), color.getBlue(), Math.min(255, alpha)));
         g.fill(new Ellipse2D.Double(at.x - radius, at.y - radius, radius * 2.0, radius * 2.0));

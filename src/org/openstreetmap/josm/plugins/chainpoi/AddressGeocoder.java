@@ -1,6 +1,9 @@
 package org.openstreetmap.josm.plugins.chainpoi;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.openstreetmap.josm.data.coor.LatLon;
 import org.openstreetmap.josm.data.osm.DataSet;
@@ -15,6 +18,10 @@ import org.openstreetmap.josm.data.osm.Way;
  * по координатам сети, но можно показать, где она, скорее всего, находится.
  * Это именно подсказка: плагин не создаёт объект по такому месту и не
  * переносит его автоматически.
+ *
+ * <p>Для больших городов адреса индексируются один раз на проверку
+ * ({@link #index(DataSet)}), иначе каждый магазин заново перебирал бы
+ * все объекты слоя.
  */
 public final class AddressGeocoder {
 
@@ -26,18 +33,13 @@ public final class AddressGeocoder {
         INTERPOLATED,
         /** Точный дом не найден, но есть его строение/корпус («133/1 с2»). */
         APPROXIMATE,
-        /** Дома нет, но есть соседние номера: 10 и 20 — «где-то между ними». */
-        NEIGHBOURS,
-        /** Найдена только улица, домов вокруг нужного номера нет. */
+        /** Найдена только улица, нужного дома в слое нет. */
         STREET
     }
 
     /** Найденное предполагаемое место. */
     public static final class Guess {
         public final LatLon point;
-        /** Для {@link Confidence#NEIGHBOURS} — концы отрезка между домами. */
-        public final LatLon from;
-        public final LatLon to;
         public final Confidence confidence;
         /** Объект, по которому получено место; может быть {@code null}. */
         public final OsmPrimitive anchor;
@@ -45,14 +47,7 @@ public final class AddressGeocoder {
         public final String detail;
 
         Guess(LatLon point, Confidence confidence, OsmPrimitive anchor, String detail) {
-            this(point, null, null, confidence, anchor, detail);
-        }
-
-        Guess(LatLon point, LatLon from, LatLon to, Confidence confidence,
-              OsmPrimitive anchor, String detail) {
             this.point = point;
-            this.from = from;
-            this.to = to;
             this.confidence = confidence;
             this.anchor = anchor;
             this.detail = detail;
@@ -65,14 +60,13 @@ public final class AddressGeocoder {
                     || confidence == Confidence.APPROXIMATE;
         }
 
-        /** «дом 12», «интерполяция 10–14», «между 10 и 20». */
+        /** «точный адрес», «интерполяция 10–14», «улица …». */
         public String label() {
             switch (confidence) {
                 case EXACT:
                     return "точный адрес";
                 case INTERPOLATED:
                 case APPROXIMATE:
-                case NEIGHBOURS:
                 case STREET:
                     return detail;
                 default:
@@ -81,254 +75,199 @@ public final class AddressGeocoder {
         }
     }
 
+    /** Адреса и улицы слоя, разобранные один раз. */
+    public static final class Index {
+        private final Map<String, List<Entry>> byHouse = new HashMap<>();
+        private final Map<String, List<Entry>> byBase = new HashMap<>();
+        private final Map<String, List<Way>> highways = new HashMap<>();
+        private final Map<String, Way> bestWay = new HashMap<>();
+        private final Map<String, double[]> streetBox = new HashMap<>();
+        private final Map<String, List<LatLon>> streetPoints = new HashMap<>();
+        private final List<Way> interpolations = new ArrayList<>();
+    }
+
+    static final class Entry {
+        final String house;
+        final LatLon point;
+        final OsmPrimitive primitive;
+
+        Entry(String house, LatLon point, OsmPrimitive primitive) {
+            this.house = house;
+            this.point = point;
+            this.primitive = primitive;
+        }
+    }
+
+    /** Адресные объекты с этим домом (точное совпадение). */
+    static List<Entry> exactEntries(Index idx, String street, String house) {
+        return idx == null ? null : idx.byHouse.get(houseKey(street, hole(house)));
+    }
+
+    /** То же, но с тем же базовым домом: «18» → «18 к3». */
+    static List<Entry> baseEntries(Index idx, String street, String house) {
+        return idx == null ? null : idx.byBase.get(houseKey(street, baseHouse(house)));
+    }
+
     private AddressGeocoder() {
     }
 
-    /**
-     * Ищет адрес: сначала точное совпадение улицы и дома, затем
-     * интерполяцию по addr:interpolation.
-     *
-     * @return {@code null}, если адрес в слое не найден
-     */
-    public static Guess locate(AddressTags target, DataSet ds) {
-        if (target == null || target.street == null || target.housenumber == null || ds == null) {
-            return null;
+    /** Собирает адресный индекс слоя. */
+    public static Index index(DataSet ds) {
+        Index idx = new Index();
+        if (ds == null) {
+            return idx;
         }
-        Guess exact = exact(target, ds);
-        if (exact != null) {
-            return exact;
-        }
-        Guess interpolated = interpolated(target, ds);
-        if (interpolated != null) {
-            return interpolated;
-        }
-        Guess approximate = approximate(target, ds);
-        if (approximate != null) {
-            return approximate;
-        }
-        Guess neighbours = neighbours(target, ds);
-        if (neighbours != null) {
-            return neighbours;
-        }
-        return street(target, ds);
-    }
-
-    /**
-     * Дома нет, но на той же улице есть номера с обеих сторон:
-     * 10 и 20 → «где-то между ними».
-     */
-    private static Guess neighbours(AddressTags target, DataSet ds) {
-        Integer house = houseNumber(target.housenumber);
-        if (house == null) {
-            return null;
-        }
-        HousePoint lower = null;
-        HousePoint upper = null;
-        for (Node n : ds.getNodes()) {
-            HousePoint hp = housePoint(n, target);
-            if (hp == null || hp.number == house) {
-                continue;
-            }
-            if (hp.number < house && (lower == null || hp.number > lower.number)) {
-                lower = hp;
-            }
-            if (hp.number > house && (upper == null || hp.number < upper.number)) {
-                upper = hp;
-            }
-        }
-        for (Way w : ds.getWays()) {
-            HousePoint hp = housePoint(w, target);
-            if (hp == null || hp.number == house) {
-                continue;
-            }
-            if (hp.number < house && (lower == null || hp.number > lower.number)) {
-                lower = hp;
-            }
-            if (hp.number > house && (upper == null || hp.number < upper.number)) {
-                upper = hp;
-            }
-        }
-        if (lower == null || upper == null) {
-            return null;
-        }
-        LatLon a = lower.point;
-        LatLon b = upper.point;
-        return new Guess(
-                new LatLon((a.lat() + b.lat()) / 2, (a.lon() + b.lon()) / 2),
-                a, b, Confidence.NEIGHBOURS, null,
-                "между " + lower.number + " и " + upper.number);
-    }
-
-    /**
-     * Улица в слое есть, а нужного дома нет: подсветим улицу и попросим
-     * загрузить больше домов.
-     */
-    private static Guess street(AddressTags target, DataSet ds) {
-        Way best = null;
-        double bestLength = -1;
-        double minLat = 90;
-        double minLon = 180;
-        double maxLat = -90;
-        double maxLon = -180;
-        for (Way w : ds.getWays()) {
-            if (!usable(w) || !w.hasKey("highway") || !w.hasKey("name")
-                    || !Matcher.sameStreet(w.get("name"), target.street)) {
-                continue;
-            }
-            double len = 0;
-            List<Node> nodes = w.getNodes();
-            for (int i = 1; i < nodes.size(); i++) {
-                len += length(nodes.get(i - 1), nodes.get(i));
-            }
-            if (len > bestLength) {
-                bestLength = len;
-                best = w;
-            }
-            for (Node n : nodes) {
-                LatLon c = n.getCoor();
-                if (c == null) {
-                    continue;
-                }
-                minLat = Math.min(minLat, c.lat());
-                maxLat = Math.max(maxLat, c.lat());
-                minLon = Math.min(minLon, c.lon());
-                maxLon = Math.max(maxLon, c.lon());
-            }
-        }
-        if (best != null) {
-            LatLon c = new LatLon((minLat + maxLat) / 2, (minLon + maxLon) / 2);
-            return new Guess(c, Confidence.STREET, best, "улица " + target.street);
-        }
-        // Улицы-линии нет, но адресные точки с этой улицей есть.
-        LatLon c = null;
-        int count = 0;
-        double lat = 0;
-        double lon = 0;
-        for (Node n : ds.getNodes()) {
-            String s = n.get("addr:street");
-            if (s != null && Matcher.sameStreet(s, target.street) && n.getCoor() != null) {
-                lat += n.getCoor().lat();
-                lon += n.getCoor().lon();
-                count++;
-            }
-        }
-        if (count > 0) {
-            c = new LatLon(lat / count, lon / count);
-            return new Guess(c, Confidence.STREET, null, "улица " + target.street);
-        }
-        return null;
-    }
-
-    private static final class HousePoint {
-        final int number;
-        final LatLon point;
-
-        HousePoint(int number, LatLon point) {
-            this.number = number;
-            this.point = point;
-        }
-    }
-
-    private static HousePoint housePoint(OsmPrimitive p, AddressTags target) {
-        if (!usable(p)) {
-            return null;
-        }
-        String street = p.get("addr:street");
-        String house = p.get("addr:housenumber");
-        if (street == null || house == null || !Matcher.sameStreet(street, target.street)) {
-            return null;
-        }
-        Integer number = houseNumber(house);
-        if (number == null) {
-            return null;
-        }
-        LatLon c = p instanceof Node ? ((Node) p).getCoor() : center((Way) p);
-        return c == null ? null : new HousePoint(number, c);
-    }
-
-    /**
-     * Точного дома нет, но есть его строение: «133/1 с2» для «133/1».
-     * Это только подсказка, для сверки такой дом не считается тем же адресом.
-     */
-    private static Guess approximate(AddressTags target, DataSet ds) {
-        String base = Matcher.normHouse(target.housenumber);
-        if (base.isEmpty()) {
-            return null;
-        }
-        OsmPrimitive best = null;
-        String bestHouse = null;
-        for (Node n : ds.getNodes()) {
-            String h = similarHouse(n, target, base);
-            if (h != null && (bestHouse == null || h.length() < bestHouse.length())) {
-                best = n;
-                bestHouse = h;
-            }
-        }
-        for (Way w : ds.getWays()) {
-            String h = similarHouse(w, target, base);
-            if (h != null && (bestHouse == null || h.length() < bestHouse.length())) {
-                best = w;
-                bestHouse = h;
-            }
-        }
-        if (best == null) {
-            return null;
-        }
-        LatLon c = best instanceof Node
-                ? ((Node) best).getCoor() : center((Way) best);
-        if (c == null) {
-            return null;
-        }
-        return new Guess(c, Confidence.APPROXIMATE, best,
-                "дом " + base + " (" + best.get("addr:housenumber") + ")");
-    }
-
-    private static String similarHouse(OsmPrimitive p, AddressTags target, String base) {
-        if (!usable(p)) {
-            return null;
-        }
-        String street = p.get("addr:street");
-        String house = p.get("addr:housenumber");
-        if (street == null || house == null || !Matcher.sameStreet(street, target.street)) {
-            return null;
-        }
-        // Только тот же дом со строением/корпусом; «18а» и «18/3» не подходят.
-        if (AddressTags.houseMatch(house, target.housenumber) != 1) {
-            return null;
-        }
-        return Matcher.normHouse(house);
-    }
-
-    private static Guess exact(AddressTags target, DataSet ds) {
         for (Node n : ds.getNodes()) {
             if (!usable(n)) {
                 continue;
             }
-            if (sameAddress(n, target)) {
-                return new Guess(n.getCoor(), Confidence.EXACT, n, "точный адрес");
+            String street = n.get("addr:street");
+            String house = n.get("addr:housenumber");
+            LatLon c = n.getCoor();
+            if (c == null) {
+                continue;
+            }
+            if (street != null && house != null) {
+                addEntry(idx, street, house, c, n);
+            }
+            if (street != null) {
+                idx.streetPoints.computeIfAbsent(Matcher.streetKey(street),
+                        k -> new ArrayList<>()).add(c);
             }
         }
         for (Way w : ds.getWays()) {
             if (!usable(w)) {
                 continue;
             }
-            if (sameAddress(w, target)) {
-                LatLon c = center(w);
-                if (c != null) {
-                    return new Guess(c, Confidence.EXACT, w, "точный адрес");
+            String street = w.get("addr:street");
+            LatLon c = center(w);
+            if (street != null && w.get("addr:housenumber") != null && c != null) {
+                addEntry(idx, street, w.get("addr:housenumber"), c, w);
+            }
+            if (street != null && c != null) {
+                idx.streetPoints.computeIfAbsent(Matcher.streetKey(street),
+                        k -> new ArrayList<>()).add(c);
+            }
+            if (w.hasKey("addr:interpolation")) {
+                idx.interpolations.add(w);
+            }
+            String name = w.get("name");
+            if (w.hasKey("highway") && name != null) {
+                String key = Matcher.streetKey(name);
+                idx.highways.computeIfAbsent(key, k -> new ArrayList<>()).add(w);
+                double length = wayLength(w);
+                Way old = idx.bestWay.get(key);
+                if (old == null || length > wayLength(old)) {
+                    idx.bestWay.put(key, w);
                 }
+                double[] box = idx.streetBox.get(key);
+                if (box == null) {
+                    box = new double[] {90, 180, -90, -180};
+                    idx.streetBox.put(key, box);
+                }
+                for (Node n : w.getNodes()) {
+                    LatLon p = n.getCoor();
+                    if (p == null) {
+                        continue;
+                    }
+                    box[0] = Math.min(box[0], p.lat());
+                    box[1] = Math.min(box[1], p.lon());
+                    box[2] = Math.max(box[2], p.lat());
+                    box[3] = Math.max(box[3], p.lon());
+                }
+            }
+        }
+        return idx;
+    }
+
+    private static void addEntry(Index idx, String street, String house,
+                                 LatLon point, OsmPrimitive primitive) {
+        Entry e = new Entry(house, point, primitive);
+        idx.byHouse.computeIfAbsent(houseKey(street, hole(house)),
+                k -> new ArrayList<>()).add(e);
+        String base = baseHouse(house);
+        if (!base.equals(hole(house))) {
+            idx.byBase.computeIfAbsent(houseKey(street, base),
+                    k -> new ArrayList<>()).add(e);
+        }
+    }
+
+    /**
+     * Ищет адрес: точный дом, интерполяцию, строение, затем улицу.
+     *
+     * @return {@code null}, если в слое нет ни улицы, ни дома
+     */
+    public static Guess locate(AddressTags target, DataSet ds) {
+        return locate(target, index(ds));
+    }
+
+    /** То же, но по уже собранному индексу (для проверки сотен адресов). */
+    public static Guess locate(AddressTags target, Index idx) {
+        if (target == null || target.street == null
+                || target.housenumber == null || idx == null) {
+            return null;
+        }
+        Guess exact = exact(target, idx);
+        if (exact != null) {
+            return exact;
+        }
+        Guess interpolated = interpolated(target, idx);
+        if (interpolated != null) {
+            return interpolated;
+        }
+        Guess approximate = approximate(target, idx);
+        if (approximate != null) {
+            return approximate;
+        }
+        return street(target, idx);
+    }
+
+    private static Guess exact(AddressTags target, Index idx) {
+        List<Entry> list = idx.byHouse.get(houseKey(target.street, hole(target.housenumber)));
+        if (list == null) {
+            return null;
+        }
+        for (Entry e : list) {
+            if (AddressTags.houseMatch(e.house, target.housenumber) == 0) {
+                return new Guess(e.point, Confidence.EXACT, e.primitive, "точный адрес");
             }
         }
         return null;
     }
 
-    private static Guess interpolated(AddressTags target, DataSet ds) {
+    /**
+     * Точного дома нет, но есть его строение: «133/1 с2» для «133/1».
+     * Это только подсказка, для сверки такой дом не считается тем же адресом.
+     */
+    private static Guess approximate(AddressTags target, Index idx) {
+        String base = baseHouse(target.housenumber);
+        List<Entry> list = idx.byBase.get(houseKey(target.street, base));
+        if (list == null) {
+            return null;
+        }
+        Entry best = null;
+        for (Entry e : list) {
+            if (AddressTags.houseMatch(e.house, target.housenumber) != 1) {
+                continue;
+            }
+            if (best == null || e.house.length() < best.house.length()) {
+                best = e;
+            }
+        }
+        if (best == null) {
+            return null;
+        }
+        return new Guess(best.point, Confidence.APPROXIMATE, best.primitive,
+                "дом " + base + " (" + best.house + ")");
+    }
+
+    private static Guess interpolated(AddressTags target, Index idx) {
         Integer house = houseNumber(target.housenumber);
         if (house == null) {
             return null;
         }
-        for (Way w : ds.getWays()) {
-            if (!usable(w) || !w.hasKey("addr:interpolation") || w.getNodes().size() < 2) {
+        for (Way w : idx.interpolations) {
+            if (!usable(w) || w.getNodes().size() < 2) {
                 continue;
             }
             List<Node> nodes = w.getNodes();
@@ -353,23 +292,68 @@ public final class AddressGeocoder {
             }
             double fraction = (house - min) / (double) (max - min);
             LatLon point = pointAlong(w, fraction);
-            if (point == null) {
-                continue;
+            if (point != null) {
+                return new Guess(point, Confidence.INTERPOLATED, w,
+                        "интерполяция " + min + "–" + max);
             }
-            return new Guess(point, Confidence.INTERPOLATED, w,
-                    "интерполяция " + min + "–" + max);
         }
         return null;
     }
 
-    private static boolean sameAddress(OsmPrimitive p, AddressTags target) {
-        String street = p.get("addr:street");
-        String house = p.get("addr:housenumber");
-        if (street == null || house == null) {
-            return false;
+    /**
+     * Улица в слое есть, а нужного дома нет: подсветим улицу и попросим
+     * загрузить или нарисовать остальные дома.
+     */
+    private static Guess street(AddressTags target, Index idx) {
+        String key = Matcher.streetKey(target.street);
+        double[] box = idx.streetBox.get(key);
+        if (box != null) {
+            LatLon c = new LatLon((box[0] + box[2]) / 2, (box[1] + box[3]) / 2);
+            return new Guess(c, Confidence.STREET, idx.bestWay.get(key),
+                    "улица " + target.street);
         }
-        return Matcher.sameStreet(street, target.street)
-                && Matcher.normHouse(house).equals(Matcher.normHouse(target.housenumber));
+        List<LatLon> points = idx.streetPoints.get(key);
+        if (points != null && !points.isEmpty()) {
+            double lat = 0;
+            double lon = 0;
+            for (LatLon p : points) {
+                lat += p.lat();
+                lon += p.lon();
+            }
+            return new Guess(new LatLon(lat / points.size(), lon / points.size()),
+                    Confidence.STREET, null, "улица " + target.street);
+        }
+        return null;
+    }
+
+    private static String houseKey(String street, String house) {
+        return Matcher.streetKey(street) + "|" + house;
+    }
+
+    /** Как addr:housenumber сравнивается в Matcher: без пробелов и «дом». */
+    static String hole(String value) {
+        String t = value == null ? "" : value.trim().toLowerCase(java.util.Locale.ROOT)
+                .replace('ё', 'е')
+                .replaceAll("\\s+", "");
+        return t.replaceAll("^(дом|д)\\.?", "");
+    }
+
+    /** «18 к3» → «18», «133/1 с2» → «133/1». */
+    static String baseHouse(String value) {
+        String h = hole(value);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(?iu)^(.*?)(к|корп|корпус|с|стр|строение)\\d*[а-яa-z]?$")
+                .matcher(h);
+        return m.matches() && !m.group(1).isEmpty() ? m.group(1) : h;
+    }
+
+    private static double wayLength(Way w) {
+        double total = 0;
+        List<Node> nodes = w.getNodes();
+        for (int i = 1; i < nodes.size(); i++) {
+            total += length(nodes.get(i - 1), nodes.get(i));
+        }
+        return total;
     }
 
     /** Первое число в номере дома: «12А» → 12. */

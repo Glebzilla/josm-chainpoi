@@ -32,7 +32,7 @@ import javax.swing.SwingUtilities;
 public final class PieMenu extends JWindow {
 
     /** Что нарисовать на лепестке. */
-    public enum Kind { ACCEPT, PLACE, SKIP, SHOW, SELECT, PANO }
+    public enum Kind { ACCEPT, SKIP, SHOW, SELECT, PANO }
 
     /** Один лепесток: подпись, иконка, доступность и действие. */
     public static final class Item {
@@ -294,11 +294,6 @@ public final class PieMenu extends JWindow {
                     g.setColor(new Color(120, 225, 140));
                 }
                 g.drawPolyline(new int[] {-7, -1, 8}, new int[] {0, 7, -7}, 3);
-                break;
-            case PLACE:
-                g.drawOval(-6, -9, 12, 12);
-                g.drawLine(0, 3, 0, 9);
-                g.fillOval(-2, -5, 4, 4);
                 break;
             case SKIP:
                 g.drawLine(-7, -7, -7, 7);
