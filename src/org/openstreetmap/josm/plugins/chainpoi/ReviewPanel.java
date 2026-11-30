@@ -804,6 +804,11 @@ public class ReviewPanel extends ToggleDialog {
                         && !"wildberries".equals(profile.id);
             }
 
+            // Запоминаем выбор пользователя: иначе К&Б и WB после каждого
+            // перезапуска снова выключены, хотя их включили вручную.
+            onByDefault = org.openstreetmap.josm.spi.preferences.Config.getPref()
+                    .getBoolean("chainpoi.chain." + key, onByDefault);
+
             javax.swing.Icon icon = chainIcon(iconName, 18);
             JToggleButton box = new JToggleButton(label, icon);
             box.putClientProperty("icon-on", icon);
@@ -825,6 +830,8 @@ public class ReviewPanel extends ToggleDialog {
                          ? " — при первой проверке 31 запрос по регионам" : "");
             box.setToolTipText(tip);
             box.addActionListener(e -> {
+                org.openstreetmap.josm.spi.preferences.Config.getPref()
+                        .putBoolean("chainpoi.chain." + key, box.isSelected());
                 styleChain(box);
                 updateEnabledChains();
                 rebuild();
