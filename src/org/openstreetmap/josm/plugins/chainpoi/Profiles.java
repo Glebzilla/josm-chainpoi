@@ -23,6 +23,8 @@ public final class Profiles {
     private static final String KB = "К&Б";
     private static final String RIGLA = "Ригла";
     private static final String APRIL = "Апрель";
+    private static final String VKUSNO = "Вкусно — и точка";
+    private static final String BAHETLE = "Бахетле";
     private static final String YARCHE = "Ярче!";
     private static final String MARIA_RA = "Мария-Ра";
     private static final String LUKOIL = "Лукойл";
@@ -44,6 +46,10 @@ public final class Profiles {
             "amenity", "name", "name:ru", "brand", "brand:wikidata");
     private static final List<String> PHARMACY_KEYS = List.of(
             "amenity", "name", "name:ru", "brand", "brand:wikidata", "opening_hours");
+    private static final List<String> FASTFOOD_KEYS = List.of(
+            "amenity", "name", "name:ru", "brand", "brand:wikidata", "cuisine");
+    private static final List<String> BAHETLE_KEYS = List.of(
+            "shop", "name", "name:ru", "brand", "brand:wikidata", "opening_hours");
     private static final List<String> FUEL_KEYS = List.of(
             "amenity", "name", "brand", "brand:wikidata", "ref",
             "fuel:diesel", "fuel:octane_92", "fuel:octane_95",
@@ -90,8 +96,13 @@ public final class Profiles {
             KOSMETIK_PROFILE,
             new Profile("rigla", RIGLA, RIGLA_KEYS,
                     Profiles::isRigla,
-                    store -> new LinkedHashMap<>(store.tags), null)
-                    .inGroup("Аптеки"),
+                    store -> new LinkedHashMap<>(store.tags), null),
+            new Profile("vkusnoitochka", VKUSNO, FASTFOOD_KEYS,
+                    p -> "fast_food".equals(p.get("amenity")) && named(p, "вкусно"),
+                    store -> new LinkedHashMap<>(store.tags), null),
+            new Profile("bahetle", BAHETLE, BAHETLE_KEYS,
+                    p -> "supermarket".equals(p.get("shop")) && named(p, "бахетле"),
+                    store -> new LinkedHashMap<>(store.tags), null),
             // «Апрель» отдаёт только адреса: сайт закрыт антиботом, данные
             // забираются букмарклетом. Координат нет — объект ищется по адресу.
             new Profile("april", APRIL, PHARMACY_KEYS,
@@ -267,6 +278,10 @@ public final class Profiles {
             case "rigla":
             case "april":
                 return 3;
+            case "vkusnoitochka":
+                return 6;
+            case "bahetle":
+                return 0;
             case "lukoil":
             case "gazpromneft":
             case "tatneft":

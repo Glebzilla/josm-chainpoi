@@ -55,6 +55,10 @@ public final class Sources {
                 return "neftm.ru";
             case "rigla":
                 return "rigla.ru";
+            case "vkusnoitochka":
+                return "vkusnoitochka.ru";
+            case "bahetle":
+                return "bahetle.com";
             case "april":
                 return "apteka-april.ru";
             default:

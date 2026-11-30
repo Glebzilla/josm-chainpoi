@@ -67,6 +67,8 @@ public class ReviewPanel extends ToggleDialog {
     private final KrasnoeBeloeProvider kbProvider = new KrasnoeBeloeProvider();
     private final WildberriesProvider wbProvider = new WildberriesProvider();
     private final RiglaProvider riglaProvider = new RiglaProvider();
+    private final VkusnoProvider vkusnoProvider = new VkusnoProvider();
+    private final BahetleProvider bahetleProvider = new BahetleProvider();
     private final YarcheProvider yarcheProvider = new YarcheProvider();
     private final MariaRaProvider mariaRaProvider = new MariaRaProvider();
     private final LukoilProvider lukoilProvider = new LukoilProvider();
@@ -77,7 +79,7 @@ public class ReviewPanel extends ToggleDialog {
     private final NeftmagistralProvider neftmagistralProvider = new NeftmagistralProvider();
     private final List<ChainProvider> providers = List.of(
             new MagnitProvider(), new PyaterochkaProvider(), kbProvider, wbProvider,
-            riglaProvider, yarcheProvider, mariaRaProvider,
+            riglaProvider, vkusnoProvider, bahetleProvider, yarcheProvider, mariaRaProvider,
             lukoilProvider, gazpromneftProvider, tatneftProvider, taifProvider,
             toplineProvider, neftmagistralProvider);
 
@@ -100,7 +102,8 @@ public class ReviewPanel extends ToggleDialog {
     /** Сети, для которых есть прямой источник данных. */
     private static final Set<String> DIRECT_CHAINS = Set.of(
             "magnit", "magnit-kosmetik", "pyaterochka",
-            "krasnoe-beloe", "wildberries", "rigla", "yarche", "maria-ra",
+            "krasnoe-beloe", "wildberries", "rigla", "vkusnoitochka", "bahetle",
+            "yarche", "maria-ra",
             "lukoil", "gazpromneft", "tatneft", "taif", "topline", "neftmagistral");
 
     /** Сети, загруженные из файла (для них переключателя нет). */
@@ -238,6 +241,8 @@ public class ReviewPanel extends ToggleDialog {
         bottom.add(left, BorderLayout.WEST);
         hint.setForeground(BLUE);
         bottom.add(hint, BorderLayout.CENTER);
+        bottom.add(githubLink("https://github.com/Glebzilla/josm-chainpoi",
+                "github.com/Glebzilla/josm-chainpoi"), BorderLayout.EAST);
         content.add(bottom, BorderLayout.SOUTH);
 
         checkButton.addActionListener(e -> checkArea());
@@ -395,6 +400,8 @@ public class ReviewPanel extends ToggleDialog {
         }
 
         riglaProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
+        vkusnoProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
+        bahetleProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         yarcheProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         mariaRaProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         lukoilProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
@@ -618,6 +625,10 @@ public class ReviewPanel extends ToggleDialog {
                 return "ТПЛ";
             case "neftmagistral":
                 return "НМ";
+            case "vkusnoitochka":
+                return "Вкусно";
+            case "bahetle":
+                return "Бахетле";
             default:
                 return fallback;
         }
@@ -905,6 +916,10 @@ public class ReviewPanel extends ToggleDialog {
                 return "chain-wildberries";
             case "rigla":
                 return "chain-rigla";
+            case "vkusnoitochka":
+                return "chain-vkusno";
+            case "bahetle":
+                return "chain-bahetle";
             case "yarche":
                 return "chain-yarche";
             case "maria-ra":
@@ -1046,6 +1061,26 @@ public class ReviewPanel extends ToggleDialog {
             default:
                 return 5;
         }
+    }
+
+    /** Маленькая ссылка на проект внизу панели. */
+    private javax.swing.JLabel githubLink(String url, String text) {
+        javax.swing.JLabel link = new javax.swing.JLabel(text);
+        link.setFont(link.getFont().deriveFont(10f));
+        link.setForeground(new java.awt.Color(0x77, 0x77, 0x77));
+        link.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        link.setToolTipText(url);
+        link.setBorder(javax.swing.BorderFactory.createEmptyBorder(0, 0, 0, 4));
+        link.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                String error = org.openstreetmap.josm.tools.OpenBrowser.displayUrl(url);
+                if (error != null) {
+                    hint.setText("Не удалось открыть браузер: " + error);
+                }
+            }
+        });
+        return link;
     }
 
     private void updateStatus() {
