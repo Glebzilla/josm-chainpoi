@@ -242,7 +242,7 @@ public class ReviewPanel extends ToggleDialog {
         hint.setForeground(BLUE);
         bottom.add(hint, BorderLayout.CENTER);
         bottom.add(githubLink("https://github.com/Glebzilla/josm-chainpoi",
-                "github.com/Glebzilla/josm-chainpoi"), BorderLayout.EAST);
+                "<html>github.com/Glebzilla/<br>josm-chainpoi</html>"), BorderLayout.EAST);
         content.add(bottom, BorderLayout.SOUTH);
 
         checkButton.addActionListener(e -> checkArea());
