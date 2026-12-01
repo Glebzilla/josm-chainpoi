@@ -333,9 +333,10 @@ from `JOSM_JAR` (default `~/Downloads/josm-latest.jar`). JDK 17+ is required.
 
 ## Install
 
-Ready-made archives are in the [release](https://github.com/Glebzilla/josm-chainpoi/releases):
-`chainpoi-0.3.5-windows.zip` for Windows and `chainpoi-0.3.5-macos-linux.zip`
-for macOS and Linux. Each contains the jar, the install script and short notes.
+Ready-made archives are in the [latest release](https://github.com/Glebzilla/josm-chainpoi/releases/latest):
+`chainpoi-<version>-windows.zip` for Windows and
+`chainpoi-<version>-macos-linux.zip` for macOS and Linux. Each contains the jar,
+the install script and the release notes.
 
 **JOSM must be closed**: otherwise it overwrites `preferences.xml` on exit.
 The plugin lives in JOSM's settings directory, which differs per system:

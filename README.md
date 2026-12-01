@@ -336,9 +336,10 @@ JOSM_JAR=/путь/к/josm-latest.jar ./build.sh
 
 ## Установка
 
-Готовые сборки — в [релизе](https://github.com/Glebzilla/josm-chainpoi/releases):
-`chainpoi-0.3.5-windows.zip` для Windows и `chainpoi-0.3.5-macos-linux.zip`
-для macOS и Linux. Внутри jar, скрипт установки и короткая инструкция.
+Готовые сборки — в [последнем релизе](https://github.com/Glebzilla/josm-chainpoi/releases/latest):
+`chainpoi-<версия>-windows.zip` для Windows и
+`chainpoi-<версия>-macos-linux.zip` для macOS и Linux. Внутри jar, скрипт
+установки и заметки к релизу.
 
 **JOSM должен быть закрыт**: иначе он перезапишет `preferences.xml` при выходе.
 Плагин лежит в каталоге настроек JOSM — он разный по системам:
