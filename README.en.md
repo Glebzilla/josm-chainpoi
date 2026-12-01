@@ -5,6 +5,8 @@
 The plugin checks chain stores against OSM data: what is missing, which tags
 differ, and (per checkbox) creates objects in the current layer.
 
+Changelog: [CHANGELOG.md](CHANGELOG.md).
+
 Supported chains: **Magnit** (`MM`, `MC`, `GM`, `MM_MINI`),
 **M.Kosmetik** (`DG`), **Pyaterochka** (source: the chain's job vacancy database),
 **Krasnoe&Beloe** (the chain's address catalogue), **Wildberries**
