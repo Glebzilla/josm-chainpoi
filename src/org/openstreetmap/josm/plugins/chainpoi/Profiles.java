@@ -24,6 +24,7 @@ public final class Profiles {
     private static final String RIGLA = "Ригла";
     private static final String APRIL = "Апрель";
     private static final String VKUSNO = "Вкусно — и точка";
+    private static final String ROSTICS = "Ростикс";
     private static final String BAHETLE = "Бахетле";
     private static final String YARCHE = "Ярче!";
     private static final String MARIA_RA = "Мария-Ра";
@@ -99,6 +100,10 @@ public final class Profiles {
                     store -> new LinkedHashMap<>(store.tags), null),
             new Profile("vkusnoitochka", VKUSNO, FASTFOOD_KEYS,
                     p -> "fast_food".equals(p.get("amenity")) && named(p, "вкусно"),
+                    store -> new LinkedHashMap<>(store.tags), null),
+            new Profile("rostics", ROSTICS, FASTFOOD_KEYS,
+                    p -> "fast_food".equals(p.get("amenity"))
+                            && named(p, "ростикс", "rostic"),
                     store -> new LinkedHashMap<>(store.tags), null),
             new Profile("bahetle", BAHETLE, BAHETLE_KEYS,
                     p -> "supermarket".equals(p.get("shop")) && named(p, "бахетле"),
@@ -279,6 +284,7 @@ public final class Profiles {
             case "april":
                 return 3;
             case "vkusnoitochka":
+            case "rostics":
                 return 6;
             case "bahetle":
                 return 0;

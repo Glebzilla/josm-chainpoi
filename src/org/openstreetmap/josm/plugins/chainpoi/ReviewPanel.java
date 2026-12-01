@@ -68,6 +68,7 @@ public class ReviewPanel extends ToggleDialog {
     private final WildberriesProvider wbProvider = new WildberriesProvider();
     private final RiglaProvider riglaProvider = new RiglaProvider();
     private final VkusnoProvider vkusnoProvider = new VkusnoProvider();
+    private final RostiksProvider rostiksProvider = new RostiksProvider();
     private final BahetleProvider bahetleProvider = new BahetleProvider();
     private final YarcheProvider yarcheProvider = new YarcheProvider();
     private final MariaRaProvider mariaRaProvider = new MariaRaProvider();
@@ -79,7 +80,8 @@ public class ReviewPanel extends ToggleDialog {
     private final NeftmagistralProvider neftmagistralProvider = new NeftmagistralProvider();
     private final List<ChainProvider> providers = List.of(
             new MagnitProvider(), new PyaterochkaProvider(), kbProvider, wbProvider,
-            riglaProvider, vkusnoProvider, bahetleProvider, yarcheProvider, mariaRaProvider,
+            riglaProvider, vkusnoProvider, rostiksProvider, bahetleProvider,
+            yarcheProvider, mariaRaProvider,
             lukoilProvider, gazpromneftProvider, tatneftProvider, taifProvider,
             toplineProvider, neftmagistralProvider);
 
@@ -102,8 +104,8 @@ public class ReviewPanel extends ToggleDialog {
     /** Сети, для которых есть прямой источник данных. */
     private static final Set<String> DIRECT_CHAINS = Set.of(
             "magnit", "magnit-kosmetik", "pyaterochka",
-            "krasnoe-beloe", "wildberries", "rigla", "vkusnoitochka", "bahetle",
-            "yarche", "maria-ra",
+            "krasnoe-beloe", "wildberries", "rigla", "vkusnoitochka", "rostics",
+            "bahetle", "yarche", "maria-ra",
             "lukoil", "gazpromneft", "tatneft", "taif", "topline", "neftmagistral");
 
     /** Сети, загруженные из файла (для них переключателя нет). */
@@ -338,6 +340,22 @@ public class ReviewPanel extends ToggleDialog {
             yarcheProvider.setAllowDownload(false);
         }
 
+        if (enabledChains.contains("rostics")) {
+            if (!rostiksProvider.hasFreshCache(bounds)) {
+                int answer = JOptionPane.showConfirmDialog(this,
+                        "Загрузить данные «Ростикса»?\n\n"
+                        + "Один запрос, около 6 МБ: все рестораны России.\n"
+                        + "Кэш хранится 7 дней, без загрузки сеть не проверяется.",
+                        "Сетевые рестораны", JOptionPane.YES_NO_OPTION,
+                        JOptionPane.QUESTION_MESSAGE);
+                rostiksProvider.setAllowDownload(answer == JOptionPane.YES_OPTION);
+            } else {
+                rostiksProvider.setAllowDownload(true);
+            }
+        } else {
+            rostiksProvider.setAllowDownload(false);
+        }
+
         if (enabledChains.contains("maria-ra")) {
             // Один небольшой запрос: кэш только рядом с областью, разрешение не спрашиваем.
             mariaRaProvider.setAllowDownload(true);
@@ -401,6 +419,7 @@ public class ReviewPanel extends ToggleDialog {
 
         riglaProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         vkusnoProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
+        rostiksProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         bahetleProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         yarcheProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
         mariaRaProvider.setProgress(text -> SwingUtilities.invokeLater(() -> status.setText(text)));
@@ -918,6 +937,8 @@ public class ReviewPanel extends ToggleDialog {
                 return "chain-rigla";
             case "vkusnoitochka":
                 return "chain-vkusno";
+            case "rostics":
+                return "chain-rostics";
             case "bahetle":
                 return "chain-bahetle";
             case "yarche":

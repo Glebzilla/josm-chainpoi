@@ -138,6 +138,8 @@ final class StoreMarker implements MapViewPaintable {
                 return new Color(0x00, 0x84, 0x3D);
             case "maria-ra":
                 return new Color(0xF5, 0x82, 0x20);
+            case "rostics":
+                return new Color(0xD1, 0x1E, 0x2A);
             case "lukoil":
                 return new Color(0xD1, 0x1E, 0x2A);
             case "gazpromneft":

@@ -10,8 +10,8 @@ Supported chains: **Magnit** (`MM`, `MC`, `GM`, `MM_MINI`),
 **Krasnoe&Beloe** (the chain's address catalogue), **Wildberries**
 (a ~75 MB pickup-point file downloaded after confirmation),
 **Rigla** (official GraphQL pharmacy list), **Aprel** (addresses without
-coordinates, imported from a file), **Vkusno i Tochka**, **Bahetle**,
-**Yarche!**, **Maria-Ra**, and fuel
+coordinates, imported from a file), **Vkusno i Tochka**, **Rostic's**,
+**Bahetle**, **Yarche!**, **Maria-Ra**, and fuel
 stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
 **Neftmagistral**.
 
@@ -66,8 +66,9 @@ stations: **Lukoil**, **Gazpromneft**, **Tatneft**, **TAIF-NK**, **Topline**,
    Pharmacy chains now have separate toggles: Rigla has coordinates and
    a GraphQL source, Aprel has addresses only and is imported from a file.
    **Vkusno i Tochka** is fetched with one request for all Russian
-   restaurants (~1,000, 0.5 MB); **Bahetle** is an HTML store list for
-   Tatarstan.
+   restaurants (~1,000, 0.5 MB); **Rostic's** is fetched with one request for all
+   open Russian restaurants (~1,360, 6 MB) after confirmation on the first check,
+   closed points are skipped; **Bahetle** is an HTML store list for Tatarstan.
    For Ozon (and other chains without an open API) there is an **Import…**
    button — see [bookmarklets/README.md](bookmarklets/README.md).
    The plugin-icon button in the top row shows chain badges on the map.
